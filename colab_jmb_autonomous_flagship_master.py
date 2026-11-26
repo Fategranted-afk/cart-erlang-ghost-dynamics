@@ -10,8 +10,8 @@ Exact 1-to-1 Correspondence:
 - 100% Autonomous Compactified Erlang-k Cascade ODE (Eq. 2.2) & Discrete-Delay
   Banach-Space RFDE (Eq. 2.4) — nesting the uncompactified instantaneous 4D ODE
   as the exact singular limit (tau -> 0+, K_R -> inf, theta_I -> 0).
-- Stage 1: 19/19 Pure-Python Non-Tautological Unit Tests (Theorems 1-7, V1-V7, Props 1-4).
-- Stage 2: Live Console Reproduction of Manuscript Tables 3, 4, 5, 6 (Pre-Existing Model Validation), 7, 8A, 8B, 9, 10.
+- Stage 1: 21/21 Pure-Python Non-Tautological Unit Tests (Theorems 1-7, V1-V7, Props 1-3, Comp Props 1 & 5).
+- Stage 2: Live Console Reproduction of Manuscript Tables 3, 4, 5, 6 (Pre-Existing Model Validation), 7, 8A, 8B, 9, 10, 11.
 - Stage 3: High-DPI Springer JMB Publication Figures 1-6 + 4-Panel Deep-Dive
            Phase-Space & GPU/Vectorized 2D Regime Heatmap (Triple Inline Display).
 - Stage 4: Interactive Colab `ipywidgets` Playground with 5 Dynamical Presets.
@@ -2029,8 +2029,148 @@ def run_v7_sirsv_epidemic_cross_domain_benchmark():
     }
 
 
+def run_literature_oncology_benchmarks(p=P_NOM_JMB):
+    """Run pure-stdlib RK4 head-to-head oncology & CAR-T model benchmarks (Comp Prop 5 & Table 11)."""
+    p = dict(p)
+    K_rve = p["K"]
+    T0, I0, R0, C0 = 3200.0, 0.0, 300.0, 500.0
+
+    def sim_bench(rhs_fn, y0, c_idx, dt=0.02, t_end=500.0):
+        y = list(y0)
+        t_clear = None
+        t_max = y[0]
+        c_max = y[c_idx]
+        n_steps = int(round(t_end / dt))
+        for s_i in range(n_steps):
+            t_c = s_i * dt
+            y_prev = list(y)
+            y = rk4_step(rhs_fn, y, dt, t_c)
+            if y[0] > t_max:
+                t_max = y[0]
+            if y[c_idx] > c_max:
+                c_max = y[c_idx]
+            if t_clear is None and y[0] <= 1.0 and y_prev[0] > 1.0:
+                frac = (y_prev[0] - 1.0) / max(1.0e-15, y_prev[0] - y[0])
+                t_clear = t_c + frac * dt
+        return t_clear, t_max, c_max, y
+
+    def bisect_sep(escapes_fn, lo=100.0, hi=5850.0, n_iter=18):
+        if escapes_fn(lo) or not escapes_fn(hi):
+            raise AssertionError("Separatrix bracket does not straddle escape threshold")
+        for _ in range(n_iter):
+            mid = 0.5 * (lo + hi)
+            if escapes_fn(mid):
+                hi = mid
+            else:
+                lo = mid
+        return 0.5 * (lo + hi)
+
+    # 1. de Pillis et al. (2005, 2006) fractional-Hill sub-limit + boundary blowup check
+    max_hill_diff = 0.0
+    for Tv in (1.0, 50.0, 500.0, 3200.0, 5900.0):
+        for Cv in (1.0, 50.0, 500.0, 1500.0):
+            phi_reg = phi_CAR(Tv, Cv, p)
+            ratio_l = (Cv / Tv) ** p["l"]
+            phi_dp = p["delta_C"] * ratio_l / (p["s"] + ratio_l)
+            max_hill_diff = max(max_hill_diff, abs(phi_reg - phi_dp))
+
+    p_dp = dict(p, K_R=math.inf, theta_I=0.0)
+    tc_dp, tmax_dp, cmax_dp, y_dp = sim_bench(
+        lambda t_v, y: rhs_erlang(t_v, y, p_dp, tau=0.0, k=2),
+        [T0, I0, R0, 0.0, 0.0, C0],
+        c_idx=5,
+        dt=0.02,
+        t_end=500.0,
+    )
+    y_uncomp = [0.0, 0.0, 300.0, 0.0, 0.0, 0.0]
+    y_comp = [0.0, 0.0, 300.0, 0.0, 0.0, 0.0]
+    for s_i in range(int(50.0 / 0.05)):
+        y_uncomp = rk4_step(lambda t_v, y: rhs_erlang(t_v, y, p_dp, tau=0.0, k=2), y_uncomp, 0.05, s_i * 0.05)
+        y_comp = rk4_step(lambda t_v, y: rhs_erlang(t_v, y, p, tau=0.0, k=2), y_comp, 0.05, s_i * 0.05)
+
+    # 2. Kuznetsov et al. (1994) RVE-scaled bilinear mass-action ODE
+    alpha_kuz = 5.0e8 / K_rve
+    n_rve = 1.101e-7 * alpha_kuz
+    sigma_rve = 1.3e4 / alpha_kuz
+    p_e = 0.1245
+    g_rve = 2.019e7 / alpha_kuz
+    m_rve = 3.422e-10 * alpha_kuz
+    d_e = 0.0412
+
+    def make_kuz_rhs(a_val):
+        def _rhs(t_v, y):
+            Tv, Ev = y
+            return [
+                a_val * Tv * (1.0 - Tv / K_rve) - n_rve * Ev * Tv,
+                sigma_rve + p_e * Ev * Tv / (g_rve + Tv) - m_rve * Ev * Tv - d_e * Ev,
+            ]
+        return _rhs
+
+    tc_kuz, tmax_kuz, cmax_kuz, y_kuz = sim_bench(make_kuz_rhs(p["mu_t"]), [T0, C0], c_idx=1, dt=0.005, t_end=200.0)
+    tc_kuz_pub, _, cmax_kuz_pub, _ = sim_bench(make_kuz_rhs(0.18), [T0, C0], c_idx=1, dt=0.005, t_end=200.0)
+
+    # 3. Owens & Bozic (2021) instantaneous ratio-dependent Hill CAR-T ODE
+    j_C = 0.140
+    k_C = (0.10 * K_rve) ** 2
+
+    def rhs_ob21(t_v, y):
+        Tv, Cv = y
+        return [
+            p["mu_t"] * Tv * (1.0 - Tv / K_rve) - phi_CAR(Tv, Cv, p) * Tv,
+            j_C * (Tv * Tv / (k_C + Tv * Tv)) * Cv - p["omega"] * Tv * Cv - p["d_c"] * Cv,
+        ]
+
+    tc_ob, tmax_ob, cmax_ob, y_ob = sim_bench(rhs_ob21, [T0, C0], c_idx=1, dt=0.02, t_end=500.0)
+    sep_ob = bisect_sep(lambda tv0: sim_bench(rhs_ob21, [tv0, 600.0], c_idx=1, dt=0.2, t_end=450.0)[3][0] > 100.0)
+
+    # 4. Barros et al. (2021, CARTmath) three-compartment effector-memory CAR-T ODE
+    k_L, rho_B, g_T = 6.2e-4, 0.26, 45.0
+    eps_M, alpha_M, K_M, d_M, omega_B = 0.025, 0.08, 120.0, 0.0020, 6.8e-5
+
+    def rhs_barros(t_v, y):
+        Tv, CT, CM = y
+        react = alpha_M * (Tv / (K_M + Tv)) * CM
+        return [
+            p["mu_t"] * Tv * (1.0 - Tv / K_rve) - k_L * CT * Tv,
+            rho_B * (Tv / (g_T + Tv)) * CT - (p["d_c"] + eps_M + omega_B * Tv) * CT + react,
+            eps_M * CT - d_M * CM - react,
+        ]
+
+    tc_bar, tmax_bar, cmax_bar, y_bar = sim_bench(rhs_barros, [T0, C0, 0.0], c_idx=1, dt=0.02, t_end=500.0)
+
+    # 5. Proposed compactified system (2.2): tau = 0 vs tau = 4.0 d (k = 2)
+    tc_p0, tmax_p0, cmax_p0, y_p0 = sim_bench(
+        lambda t_v, y: rhs_erlang(t_v, y, p, tau=0.0, k=2),
+        [T0, I0, R0, 0.0, 0.0, C0],
+        c_idx=5,
+        dt=0.02,
+        t_end=500.0,
+    )
+    tc_p4, tmax_p4, cmax_p4, y_p4 = sim_bench(
+        lambda t_v, y: rhs_erlang(t_v, y, p, tau=4.0, k=2),
+        [T0, I0, R0, 0.0, 0.0, C0],
+        c_idx=5,
+        dt=0.02,
+        t_end=500.0,
+    )
+    sep_p0 = bisect_post_fold_separatrix(600.0, tau=0.0, k=2, K_R=13000.0, dt=0.25, n_iter=12, p=p)
+    sep_p4 = bisect_post_fold_separatrix(600.0, tau=4.0, k=2, K_R=13000.0, dt=0.25, n_iter=12, p=p)
+
+    return {
+        "max_hill_diff": max_hill_diff,
+        "y_uncomp_R50": y_uncomp[2],
+        "y_comp_R50": y_comp[2],
+        "kuz": {"tc": tc_kuz, "tc_pub": tc_kuz_pub, "tmax": tmax_kuz, "cmax": cmax_kuz, "cmax_pub": cmax_kuz_pub, "y": y_kuz},
+        "dp": {"tc": tc_dp, "tmax": tmax_dp, "cmax": cmax_dp, "y": y_dp},
+        "ob": {"tc": tc_ob, "tmax": tmax_ob, "cmax": cmax_ob, "y": y_ob, "sep": sep_ob},
+        "bar": {"tc": tc_bar, "tmax": tmax_bar, "cmax": cmax_bar, "y": y_bar},
+        "p0": {"tc": tc_p0, "tmax": tmax_p0, "cmax": cmax_p0, "y": y_p0, "sep": sep_p0},
+        "p4": {"tc": tc_p4, "tmax": tmax_p4, "cmax": cmax_p4, "y": y_p4, "sep": sep_p4},
+    }
+
+
 # ==============================================================================
-# 5. NINETEEN-TEST AUTOMATED VERIFICATION SUITE (THEOREMS 1-7, V1-V7 & PROPS 1-4)
+# 5. TWENTY-ONE-TEST AUTOMATED VERIFICATION SUITE (THEOREMS 1-7, V1-V7, PROPS 1-3 & COMP PROPS 1, 5)
 # ==============================================================================
 class TestJMBAutonomousManuscript(unittest.TestCase):
     def setUp(self):
@@ -2488,13 +2628,155 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertGreater(v7["prcc"]["dummy"]["p_Imax"], 0.05)
         self.assertGreater(v7["prcc"]["dummy"]["p_I100"], 0.05)
 
+    def test_20_analytical_bridging_propositions_and_I0_collapse(self):
+        """Propositions 1-3 & Comp Prop 1: Normal slow-river attraction, Schur determinant split, telescoping P(t), and I_0=200 collapse."""
+        p = dict(self.p)
+        l = p["l"]
+
+        # 1. Proposition 1: Uniform Hurwitz J_RC(T) and transverse dI/I < -0.289 across T in [0, K]
+        for K_R in [13000.0, 25000.0]:
+            for T in [0.0, 1000.0, 2599.87, 4000.0, 5900.0]:
+                R, C = solve_RC_given_T(T, K_R, p)
+                self.assertGreater(C, 472.7)
+                D = T + (R ** l) + p["eps"]
+                u = p["delta_C"] * (R ** l) / D
+                du_dR = p["delta_C"] * l * (R ** (l - 1.0)) * (T + p["eps"]) / (D * D)
+                dsR_dR = 2.0 * u * p["alpha_r"] * du_dR / ((u * u + p["alpha_r"]) ** 2)
+                j11 = R * (p["mu_r"] * dsR_dR - p["mu_r"] / K_R)
+                j22 = -p["theta"] * C
+                tr_rc = j11 + j22
+                det_rc = j11 * j22 + (p["rho"] ** 2) * R * C
+                lam_I_bound = p["mu_i"] - p["d_i"] + p["beta"] * R - p["rho"] * C
+                self.assertLess(tr_rc, -0.136)
+                self.assertGreater(det_rc, 0.0075)
+                self.assertLess(lam_I_bound, -0.289)
+
+        # 2. Proposition 2: Exact Schur determinant identity det J_TRC(T*) = T* g'(T*) det J_RC(T*) at K_R = 13,000
+        p13 = dict(p)
+        p13["K_R"] = 13000.0
+        for lo_r, hi_r, expected_sign in [(2200.0, 2550.0, 1.0), (2650.0, 3000.0, -1.0)]:
+            lo, hi = lo_r, hi_r
+            for _ in range(45):
+                mid = 0.5 * (lo + hi)
+                if g_of_T(lo, 13000.0, p13)[0] * g_of_T(mid, 13000.0, p13)[0] <= 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+            Ts = 0.5 * (lo + hi)
+            Rs, Cs = solve_RC_given_T(Ts, 13000.0, p13)
+            dg_dT = (g_of_T(Ts + 1e-4, 13000.0, p13)[0] - g_of_T(Ts - 1e-4, 13000.0, p13)[0]) / 2e-4
+            x_eq = [Ts, 0.0, Rs, Cs]
+            idx = [0, 2, 3]
+            J3 = [[0.0] * 3 for _ in range(3)]
+            h = 1e-5
+            for ci, col_idx in enumerate(idx):
+                xp, xm = list(x_eq), list(x_eq)
+                xp[col_idx] += h
+                xm[col_idx] -= h
+                fp, fm = rhs_4d(0.0, xp, p13), rhs_4d(0.0, xm, p13)
+                for ri, row_idx in enumerate(idx):
+                    J3[ri][ci] = (fp[row_idx] - fm[row_idx]) / (2.0 * h)
+            det3 = (
+                J3[0][0] * (J3[1][1] * J3[2][2] - J3[1][2] * J3[2][1])
+                - J3[0][1] * (J3[1][0] * J3[2][2] - J3[1][2] * J3[2][0])
+                + J3[0][2] * (J3[1][0] * J3[2][1] - J3[1][1] * J3[2][0])
+            )
+            det_rc = J3[1][1] * J3[2][2] - J3[1][2] * J3[2][1]
+            schur_rhs = Ts * dg_dT * det_rc
+            self.assertLess(abs(det3 - schur_rhs) / abs(det3), 1.0e-5)
+            self.assertGreater(expected_sign * det3, 0.0)
+
+        # 3. Proposition 3: Dynamic verification of telescoping committed-lineage law dP/dt & Bernoulli RFDE envelope
+        z_test = [3200.0, 25.0, 300.0, 40.0, 20.0, 10.0, 500.0]  # k = 3
+        dz = rhs_erlang(0.0, z_test, p, tau=3.6, k=3)
+        dP_num = dz[3] + dz[4] + dz[5] + dz[6]
+        dP_exact = (p["rho"] * (z_test[1] + z_test[2]) - p["omega"] * z_test[0] - p["d_c"] - p["theta"] * z_test[6]) * z_test[6]
+        self.assertLess(abs(dP_num - dP_exact), 1.0e-12)
+
+        _, _, C_rfde = solve_rfde_M00_hermite(tau=2.5, T_end=2.5, dt=0.05, R0=350.0, C0=400.0, p=p)
+        C_bern = (p["d_c"] * 400.0) / ((p["d_c"] + p["theta"] * 400.0) * math.exp(p["d_c"] * 2.5) - p["theta"] * 400.0)
+        self.assertLessEqual(C_rfde[-1], C_bern + 1.0e-6)
+
+        # 4. Off-manifold I_0 = 200 collapse onto M_I and preserved ghost-throat bypass
+        def sim_I200(tv):
+            st = [3200.0, 200.0, 300.0, 0.0, 0.0, 500.0]
+            dt_i = 0.25
+            I60 = None
+            tc = 600.0
+            for s_i in range(int(450.0 / dt_i)):
+                st = rk4_step(lambda t_v, y: rhs_erlang(t_v, y, p, tau=tv, k=2), st, dt_i)
+                t_c = (s_i + 1) * dt_i
+                if abs(t_c - 60.0) < 1.0e-9:
+                    I60 = st[1]
+                if st[0] <= 1.0:
+                    tc = t_c
+                    break
+            return I60, tc
+
+        I60_0, tc_0 = sim_I200(0.0)
+        I60_4, tc_4 = sim_I200(4.0)
+        self.assertLess(I60_4, 1.0e-4)
+        self.assertLess(tc_4, tc_0 - 110.0)
+
+    def test_21_literature_oncology_model_benchmarks(self):
+        """Comp Prop 5 & Table 11: Head-to-head validation against Kuznetsov 1994, de Pillis 2005/2006, Owens-Bozic 2021, and Barros 2021 CARTmath."""
+        b = run_literature_oncology_benchmarks(self.p)
+
+        # 1. de Pillis et al. (2005, 2006) fractional-Hill sub-limit + boundary blowup check
+        self.assertLess(b["max_hill_diff"], 1.0e-12)
+        self.assertAlmostEqual(b["dp"]["tc"], 263.38, delta=0.05)
+        self.assertAlmostEqual(b["dp"]["tmax"], 3454.12, delta=0.05)
+        self.assertAlmostEqual(b["dp"]["cmax"], 569.79, delta=0.05)
+        self.assertAlmostEqual(b["dp"]["y"][5], 500.00, delta=0.05)
+        self.assertGreater(b["y_uncomp_R50"], 9.0e8)
+        self.assertAlmostEqual(b["y_comp_R50"], 23436.8, delta=1.0)
+
+        # 2. Kuznetsov et al. (1994) RVE-scaled bilinear mass-action ODE
+        self.assertAlmostEqual(b["kuz"]["tc"], 1.78, delta=0.02)
+        self.assertAlmostEqual(b["kuz"]["tc_pub"], 1.79, delta=0.02)
+        self.assertAlmostEqual(b["kuz"]["tmax"], 3200.00, delta=0.01)
+        self.assertAlmostEqual(b["kuz"]["cmax"], 506.41, delta=0.05)
+        self.assertAlmostEqual(b["kuz"]["cmax_pub"], 506.44, delta=0.05)
+        self.assertAlmostEqual(b["kuz"]["y"][1], 3.86, delta=0.05)
+
+        # 3. Owens & Bozic (2021) instantaneous ratio-dependent Hill CAR-T ODE
+        self.assertAlmostEqual(b["ob"]["tc"], 115.67, delta=0.05)
+        self.assertAlmostEqual(b["ob"]["tmax"], 3332.53, delta=0.05)
+        self.assertAlmostEqual(b["ob"]["cmax"], 1808.88, delta=0.05)
+        self.assertLess(b["ob"]["y"][1], 0.05)
+        self.assertAlmostEqual(b["ob"]["sep"], 3964.15, delta=1.0)
+
+        # 4. Barros et al. (2021, CARTmath) three-compartment effector-memory CAR-T ODE
+        self.assertAlmostEqual(b["bar"]["tc"], 15.00, delta=0.05)
+        self.assertAlmostEqual(b["bar"]["tmax"], 3200.00, delta=0.01)
+        self.assertAlmostEqual(b["bar"]["cmax"], 1645.46, delta=0.10)
+        self.assertAlmostEqual(b["bar"]["y"][0], 7.08, delta=0.05)
+        self.assertAlmostEqual(b["bar"]["y"][1], 246.23, delta=0.05)
+        self.assertAlmostEqual(b["bar"]["y"][2], 877.76, delta=0.05)
+
+        # 5. Proposed compactified system (2.2): tau = 0 vs tau = 4.0 d (k = 2)
+        self.assertAlmostEqual(b["p0"]["tc"], 413.14, delta=0.10)
+        self.assertAlmostEqual(b["p0"]["tmax"], 3477.21, delta=0.05)
+        self.assertAlmostEqual(b["p0"]["cmax"], 553.89, delta=0.05)
+        self.assertAlmostEqual(b["p0"]["y"][5], 493.69, delta=0.05)
+
+        self.assertAlmostEqual(b["p4"]["tc"], 248.32, delta=0.10)
+        self.assertAlmostEqual(b["p4"]["tmax"], 3729.92, delta=0.05)
+        self.assertAlmostEqual(b["p4"]["cmax"], 1058.82, delta=0.05)
+        self.assertAlmostEqual(b["p4"]["y"][5], 464.20, delta=0.05)
+        self.assertLess(b["p4"]["tc"], 0.65 * b["p0"]["tc"])
+
+        self.assertAlmostEqual(b["p0"]["sep"], 2182.2, delta=1.5)
+        self.assertAlmostEqual(b["p4"]["sep"], 2457.3, delta=1.5)
+        self.assertGreater(b["p4"]["sep"] - b["p0"]["sep"], 270.0)
+
 
 # ==============================================================================
-# 6. LIVE CONSOLE REPRODUCTION OF MANUSCRIPT TABLES 3-10
+# 6. LIVE CONSOLE REPRODUCTION OF MANUSCRIPT TABLES 3-11
 # ==============================================================================
 def print_manuscript_tables_report(p=P_NOM_JMB):
     print("\n" + "=" * 96)
-    print("STAGE 2: LIVE REPRODUCTION OF JMB MANUSCRIPT TABLES 3-10 (EXACT FIRST-PRINCIPLES OUTPUT)")
+    print("STAGE 2: LIVE REPRODUCTION OF JMB MANUSCRIPT TABLES 3-11 (EXACT FIRST-PRINCIPLES OUTPUT)")
     print("=" * 96)
 
     # Table 3: 16-Stratum Census
@@ -2627,6 +2909,23 @@ def print_manuscript_tables_report(p=P_NOM_JMB):
     print("  " + "-" * 48)
     for nm, _, _ in LHS_SENSITIVITY_SPECS:
         print(f"  {nm:<10} | {prcc_res[nm]['PRCC_tclear']:+15.4f} | {prcc_res[nm]['PRCC_tauHopf']:+17.4f}")
+
+    # Table 11: Head-to-Head Benchmark Validation Against Established Oncology & CAR-T Models
+    b = run_literature_oncology_benchmarks(p)
+    print("\n[TABLE 11] HEAD-TO-HEAD BENCHMARK VALIDATION AGAINST ESTABLISHED ONCOLOGY & CAR-T MODELS")
+    print(f"  {'Model':<26} | {'T_max [cells]':>13} | {'C_max [cells]':>13} | {'t_clear [d]':>11} | {'Post-Cure / Memory [cells]':<28} | {'Key Structural Note'}")
+    print("  " + "-" * 124)
+    rows_t11 = [
+        ("Kuznetsov 1994", b["kuz"]["tmax"], b["kuz"]["cmax"], b["kuz"]["tc"], f"E(200)={b['kuz']['y'][1]:.2f}", "Bilinear lysis; omits swelling & plateau"),
+        ("de Pillis 2006 Limit", b["dp"]["tmax"], b["dp"]["cmax"], b["dp"]["tc"], f"C(500)={b['dp']['y'][5]:.2f}", f"Frac Hill diff={b['max_hill_diff']:.2e}; R(50)={b['y_uncomp_R50']:.2e}"),
+        ("Owens & Bozic 2021", b["ob"]["tmax"], b["ob"]["cmax"], b["ob"]["tc"], f"C(500)={b['ob']['y'][1]:.2f}", f"Sep T_sep={b['ob']['sep']:.2f}; zero post-cure Hopf"),
+        ("Barros 2021 CARTmath", b["bar"]["tmax"], b["bar"]["cmax"], b["bar"]["tc"], f"CT={b['bar']['y'][1]:.2f}, CM={b['bar']['y'][2]:.2f}", "Durable CM; bilinear killing omits swelling"),
+        ("Proposed tau=0", b["p0"]["tmax"], b["p0"]["cmax"], b["p0"]["tc"], f"C(500)={b['p0']['y'][5]:.2f}", f"Bounded R(50)={b['y_comp_R50']:.1f}; slow-river plateau"),
+        ("Proposed tau=4d, k=2", b["p4"]["tmax"], b["p4"]["cmax"], b["p4"]["tc"], f"C(500)={b['p4']['y'][5]:.2f}", f"Ghost bypass & T_sep gain {b['p0']['sep']:.1f}->{b['p4']['sep']:.1f}"),
+    ]
+    for m_name, tmax_v, cmax_v, tc_v, post_str, note_str in rows_t11:
+        print(f"  {m_name:<26} | {tmax_v:13.2f} | {cmax_v:13.2f} | {tc_v:11.2f} | {post_str:<28} | {note_str}")
+
     return prcc_res
 
 
@@ -3087,7 +3386,7 @@ def launch_jmb_interactive_playground():
 # ==============================================================================
 if __name__ == "__main__":
     print("=" * 96)
-    print("STAGE 1: JMB AUTONOMOUS MANUSCRIPT — 19-TEST MATHEMATICAL & VALIDATION VERIFICATION SUITE")
+    print("STAGE 1: JMB AUTONOMOUS MANUSCRIPT — 21-TEST MATHEMATICAL & VALIDATION VERIFICATION SUITE")
     print("=" * 96)
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestJMBAutonomousManuscript)
     t_start = time.time()
@@ -3101,6 +3400,11 @@ if __name__ == "__main__":
         sys.exit(1)
 
     in_ipynb = ("ipykernel" in sys.modules) or ("google.colab" in sys.modules)
+    verify_only = ("--verify-only" in sys.argv) and (not in_ipynb)
+    if verify_only:
+        print("[Verify-Only Mode] Pure-Python 21-test verification passed.")
+        sys.exit(0)
+
     run_full = in_ipynb or ("--full" in sys.argv)
 
     if run_full:
@@ -3124,4 +3428,4 @@ if __name__ == "__main__":
             except ImportError:
                 pass
     else:
-        print("[Local Fast Mode] Pass '--full' or paste directly into Google Colab to run Stages 2-4 (Tables 3-10 + Figures 1-6 + Interactive Sliders).")
+        print("[Local Fast Mode] Pass '--full' or paste directly into Google Colab to run Stages 2-4 (Tables 3-11 + Figures 1-6 + Interactive Sliders), or pass '--verify-only'.")

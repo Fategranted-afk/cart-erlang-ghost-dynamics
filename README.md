@@ -13,10 +13,14 @@ Code, analytical verification suites, cross-domain `SIRSV` benchmarks, and vecto
 
 | Path | Description |
 | :--- | :--- |
-| `verify_jmb_autonomous_manuscript.py` | Zero-dependency pure-Python `unittest` suite (`19/19` tests across Theorems 1–7, benchmarks `V1–V7`, and computational propositions `1–4`). |
-| `colab_jmb_autonomous_flagship_master.py` | Complete compute, table-reproduction, figure-rendering, and interactive workbench script. |
+| `verify_jmb_autonomous_manuscript.py` | Zero-dependency pure-Python `unittest` suite (`21/21` tests across Theorems 1–7, Analytical Props 1–4, benchmarks `V1–V7`, and Computational Propositions `1–5`). |
+| `colab_jmb_autonomous_flagship_master.py` | Complete compute, table-reproduction (`Tables 3–11`), figure-rendering, and interactive Colab workbench script. |
+| `colab_literature_oncology_benchmarks_master.py` | Standalone `10/10` head-to-head oncology & CAR-T literature benchmark suite (`Kuznetsov 1994`, `de Pillis 2005/2006`, `Owens & Bozic 2021`, `Barros 2021 CARTmath`, `Kirschner & Panetta 1998`). |
 | `colab_sirsv_papers123_master_validation.py` | Standalone `15/15` cross-domain `SIRSV / SIRS / SIR` operator verification suite (`M01–M15`). |
+| `jmb_flagship_autonomous_manuscript.md` / `.tex` | Synchronized double-anonymous Markdown & Springer LaTeX manuscripts (`jmb_references.bib`). |
+| `data/literature_oncology_benchmarks.json` | Certified head-to-head oncology & CAR-T benchmark telemetry archive. |
 | `data/sirsv_papers123_validation.json` | Certified `SIRSV` cross-domain telemetry archive. |
+| `figures/jmb_tme_architecture.pdf` | Vector microenvironmental & cascade ecological architecture diagram (`Figure 1`). |
 | `figures/jmb_autonomous_6panel_atlas.pdf` | Publication-grade 6-panel vector synthesis (`Figures 1–6`). |
 
 ## Pre-Existing Canonical Model Validation Matrix (`V1–V7`)
@@ -38,5 +42,6 @@ All verification harnesses execute in seconds using only the Python 3 standard l
 ```bash
 python3 verify_jmb_autonomous_manuscript.py --verify-only
 python3 colab_jmb_autonomous_flagship_master.py --verify-only
+python3 colab_literature_oncology_benchmarks_master.py --verify-only
 python3 colab_sirsv_papers123_master_validation.py --verify-only
 ```

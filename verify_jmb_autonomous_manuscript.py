@@ -1906,7 +1906,7 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.p = dict(P_NOM_JMB)
 
     def test_01_fractional_holder_regularity_and_cone_invariance(self):
-        """Theorem 1: C^{1, 0.291} \\ C^2 boundary singularity, gradient cancellation, and Nagumo invariance."""
+        """Theorem 1 (A4): C^{1, 0.291} \\ C^2 boundary singularity on C=0, I=0, C^2 vanish at T=0, & Nagumo."""
         # Exact boundary gradient cancellation at C = 0 via difference quotient
         h1, h2 = 1.0e-9, 1.0e-11
         dphi_1 = (phi_CAR(1000.0, h1, self.p) - phi_CAR(1000.0, 0.0, self.p)) / h1
@@ -1914,13 +1914,24 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertLess(dphi_2, dphi_1)
         self.assertLess(dphi_2, 1.0e-3)
 
-        # Divergence of 2nd derivative C^{alpha - 1} = C^{-0.709} as C -> 0+
-        c_a, c_b = 1.0e-4, 1.0e-5
+        # Divergence of 2nd derivative of -Phi_CAR*T (~ -C^{alpha - 1}) and -Phi_I*T (~ -I^{alpha - 1}) -> -inf
         dh = 1.0e-7
-        d2_a = (phi_CAR(1000.0, c_a + dh, self.p) - 2.0 * phi_CAR(1000.0, c_a, self.p) + phi_CAR(1000.0, c_a - dh, self.p)) / (dh * dh)
-        d2_b = (phi_CAR(1000.0, c_b + dh, self.p) - 2.0 * phi_CAR(1000.0, c_b, self.p) + phi_CAR(1000.0, c_b - dh, self.p)) / (dh * dh)
-        empirical_exp = math.log(d2_b / d2_a) / math.log(c_b / c_a)
-        self.assertAlmostEqual(empirical_exp, self.p["l"] - 2.0, delta=0.03)
+        for fn in (phi_CAR, phi_I):
+            c_a, c_b = 1.0e-4, 1.0e-5
+            d2_a = (-fn(1000.0, c_a + dh, self.p) * 1000.0 + 2.0 * fn(1000.0, c_a, self.p) * 1000.0 - fn(1000.0, c_a - dh, self.p) * 1000.0) / (dh * dh)
+            d2_b = (-fn(1000.0, c_b + dh, self.p) * 1000.0 + 2.0 * fn(1000.0, c_b, self.p) * 1000.0 - fn(1000.0, c_b - dh, self.p) * 1000.0) / (dh * dh)
+            self.assertLess(d2_b, d2_a)
+            self.assertLess(d2_b, 0.0)
+            empirical_exp = math.log(abs(d2_b) / abs(d2_a)) / math.log(c_b / c_a)
+            self.assertAlmostEqual(empirical_exp, self.p["l"] - 2.0, delta=0.03)
+
+        # At T -> 0+ with C > 0, d^2_{TT}(Phi_CAR(T, C)*T) = O(T^alpha) -> 0 (not -infty!)
+        t_a, t_b = 1.0e-2, 1.0e-3
+        dt_fd = 1.0e-5
+        d2t_a = (phi_CAR(t_a + dt_fd, 500.0, self.p) * (t_a + dt_fd) - 2.0 * phi_CAR(t_a, 500.0, self.p) * t_a + phi_CAR(t_a - dt_fd, 500.0, self.p) * (t_a - dt_fd)) / (dt_fd * dt_fd)
+        d2t_b = (phi_CAR(t_b + dt_fd, 500.0, self.p) * (t_b + dt_fd) - 2.0 * phi_CAR(t_b, 500.0, self.p) * t_b + phi_CAR(t_b - dt_fd, 500.0, self.p) * (t_b - dt_fd)) / (dt_fd * dt_fd)
+        self.assertLess(abs(d2t_b), abs(d2t_a))
+        self.assertAlmostEqual(math.log(abs(d2t_b) / abs(d2t_a)) / math.log(t_b / t_a), self.p["l"] - 1.0, delta=0.05)
 
         # Nagumo sub-tangent non-negativity on boundary faces
         for idx, z_bd in enumerate([
@@ -1976,6 +1987,23 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             errs.append(abs(zk[-1] - x4[-1]))
         self.assertGreater(errs[0] / errs[1], 1.85)
 
+        # (A1) Nonzero initial transit inventory A(0) = (60, 40) flushes into C(0) + 100
+        dt_f = 0.0025
+        x4_flush = [2000.0, 20.0, 300.0, 550.0]
+        x4_noflush = [2000.0, 20.0, 300.0, 450.0]
+        for _ in range(600):
+            x4_flush = rk4_step(lambda tv, st: rhs_4d(tv, st, self.p), x4_flush, dt_f)
+            x4_noflush = rk4_step(lambda tv, st: rhs_4d(tv, st, self.p), x4_noflush, dt_f)
+        errs_flush = []
+        for tau_s in [0.02, 0.01]:
+            zk = [2000.0, 20.0, 300.0, 60.0, 40.0, 450.0]
+            for _ in range(600):
+                zk = rk4_step(lambda tv, st: rhs_erlang(tv, st, self.p, tau=tau_s, k=2), zk, dt_f)
+            errs_flush.append(abs(zk[-1] - x4_flush[-1]))
+        self.assertGreater(errs_flush[0] / errs_flush[1], 1.95)
+        self.assertLess(errs_flush[1], 0.5)
+        self.assertGreater(abs(zk[-1] - x4_noflush[-1]), 5.0)
+
     def test_04_sixteen_stratum_equilibrium_census_and_interior_nonexistence(self):
         """Theorem 4 & Table 3: Exact 6 macroscopic equilibria and global interior non-existence."""
         eqs = compute_six_macroscopic_equilibria(self.p)
@@ -2013,7 +2041,7 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertAlmostEqual(lamI_cure_exact + macro_shift, -0.305300, places=4)
 
     def test_05_codimension2_fold_and_ghost_bottleneck_amplification(self):
-        """Theorem 5 & Table 4: Exact K_R^fold = 15052.6383 and compactified ghost-throat metrics."""
+        """Theorem 5 & Table 4 (A2): K_R^fold = 15052.6383, QSSA metrics, and exact 4D center-manifold chi_cm^{-1}."""
         KR_fold, Tf, Rf, Cf = find_KR_fold(self.p)
         self.assertAlmostEqual(KR_fold, 15052.6383, places=2)
         self.assertAlmostEqual(Tf, 2599.8657, places=1)
@@ -2024,6 +2052,46 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertAlmostEqual(m_nom["T_W85"], 195.00, delta=0.25)
         self.assertAlmostEqual(m_nom["T_Cauchy"], 443.12, delta=1.0)
         self.assertGreater(m_nom["T_W85"], 2.2 * m_inf["T_W85"])
+
+        # Exact unscaled 3D center-manifold biorthogonal factor chi_cm = 1.083953 (1/chi_cm = 0.922549)
+        pk = dict(self.p, K_R=KR_fold)
+        def _f_mi(Tv, Rv, Cv):
+            x = rhs_4d(0.0, [Tv, 0.0, Rv, Cv], pk)
+            return [x[0], x[2], x[3]]
+        eps_j = 1.0e-5
+        st = [Tf, Rf, Cf]
+        J_trc = [[0.0] * 3 for _ in range(3)]
+        for col in range(3):
+            sp, sm = list(st), list(st)
+            sp[col] += eps_j
+            sm[col] -= eps_j
+            fp, fm = _f_mi(*sp), _f_mi(*sm)
+            for row in range(3):
+                J_trc[row][col] = (fp[row] - fm[row]) / (2.0 * eps_j)
+        det_rc = J_trc[1][1] * J_trc[2][2] - J_trc[1][2] * J_trc[2][1]
+        R_p = -(J_trc[2][2] * J_trc[1][0] - J_trc[1][2] * J_trc[2][0]) / det_rc
+        C_p = -(-J_trc[2][1] * J_trc[1][0] + J_trc[1][1] * J_trc[2][0]) / det_rc
+        gR, gC = J_trc[0][1], J_trc[0][2]
+        y1 = (J_trc[2][2] * gR - J_trc[2][1] * gC) / det_rc
+        y2 = (-J_trc[1][2] * gR + J_trc[1][1] * gC) / det_rc
+        chi_cm = 1.0 / (1.0 - (y1 * R_p + y2 * C_p))
+        self.assertAlmostEqual(chi_cm, 1.083953, delta=2.0e-4)
+        self.assertAlmostEqual(1.0 / chi_cm, 0.922549, delta=2.0e-4)
+
+        # Direct 4D RK4 W85 transit time at K_R = 25000 confirms ~180.0 d vs (1/chi_cm)*T_W85^QSSA
+        R0, C0 = solve_RC_given_T(2900.0, 25000.0, self.p)
+        x = [2900.0, 0.0, R0, C0]
+        t_sim, t_in, t_out = 0.0, None, None
+        while t_sim < 400.0:
+            if t_in is None and x[0] <= 2836.7:
+                t_in = t_sim
+            if x[0] <= 2285.7:
+                t_out = t_sim
+                break
+            x = rk4_step(lambda tv, st_v: rhs_4d(tv, st_v, self.p), x, 0.05)
+            t_sim += 0.05
+        self.assertIsNotNone(t_out)
+        self.assertLess(abs((t_out - t_in) - (1.0 / chi_cm) * m_nom["T_W85"]) / (t_out - t_in), 2.5e-3)
 
     def test_06_erlang_rfde_hopf_atlas_and_beretta_kuang_bubble(self):
         """Theorem 6(1)-(4) & Table 5: k=1 stability, k=2 bubble, and monotone variance stabilization."""
@@ -2041,7 +2109,7 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             self.assertGreater(taus[i], taus[i + 1])
 
     def test_07_kuznetsov_first_lyapunov_coefficient_supercriticality(self):
-        """Theorem 6(5) & Table 5: Exact biorthogonal normal form l_1(k) < 0 across k in {2,3,4,8,16}."""
+        """Theorem 6(5) & Table 5 (A3): Universal l_1(k) < 0 across k in [2..inf] via 2D transfer kernel."""
         expected_l1 = {
             2: -5.319053e-8,
             3: -7.824900e-8,
@@ -2049,6 +2117,49 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             8: -1.182942e-7,
             16: -1.314234e-7,
         }
+        atlas = compute_analytical_hopf_atlas(25000.0, self.p)
+        R_s, C_s = atlas["R_star"], atlas["C_star"]
+        a11, a22 = atlas["invariants"]["a11"], atlas["invariants"]["a22"]
+        rho, theta, mu_r, K_R = self.p["rho"], self.p["theta"], self.p["mu_r"], 25000.0
+
+        def _eval_2d_transfer(kv, tau_h, omega_h):
+            def E_fn(lam):
+                return cmath.exp(-lam * tau_h) if math.isinf(kv) else (1.0 + lam * tau_h / kv) ** (-kv)
+            def Ep_fn(lam):
+                return -tau_h * cmath.exp(-lam * tau_h) if math.isinf(kv) else -tau_h * ((1.0 + lam * tau_h / kv) ** (-kv - 1))
+            def delta_fn(lam):
+                return (lam - a11) * (lam - a22) + (-rho * R_s * (lam - a11) + rho * rho * R_s * C_s) * E_fn(lam)
+            iw = 1j * omega_h
+            qC = 1.0 + 0j
+            qR = rho * R_s / (a11 - iw)
+            if not math.isinf(kv):
+                r_h = kv / tau_h
+                q1 = (rho * C_s * qR + rho * R_s * qC) / (r_h + iw)
+                ratio2 = (r_h * r_h) / (r_h * r_h + omega_h * omega_h)
+                qn = math.sqrt(abs(qR) ** 2 + abs(qC) ** 2 + (abs(q1) ** 2) * (1.0 - ratio2 ** kv) / (1.0 - ratio2))
+            else:
+                qn = math.sqrt(abs(qR) ** 2 + abs(qC) ** 2)
+            qR /= qn
+            qC /= qn
+            pR_c0 = rho * C_s * E_fn(iw) / (iw - a11)
+            ip_raw = qC + pR_c0 * qR - Ep_fn(iw) * (rho * C_s * qR + rho * R_s * qC)
+            pC_c, pR_c, pA_c = 1.0 / ip_raw, pR_c0 / ip_raw, E_fn(iw) / ip_raw
+            def B_2d(uR, uC, vR, vC):
+                bR = -2.0 * (mu_r / K_R) * uR * vR - rho * (uR * vC + uC * vR)
+                return bR, rho * (uR * vC + uC * vR), -2.0 * theta * uC * vC
+            def solve_m(lam, wR, wA, wC):
+                E, d = E_fn(lam), delta_fn(lam)
+                vC = (rho * C_s * E * wR + (lam - a11) * (E * wA + wC)) / d
+                return (wR - rho * R_s * vC) / (lam - a11), vC
+            bR0, bA0, bC0 = B_2d(qR, qC, qR.conjugate(), qC.conjugate())
+            vR0, vC0 = solve_m(0.0j, -bR0, -bA0, -bC0)
+            bR2, bA2, bC2 = B_2d(qR, qC, qR, qC)
+            vR2, vC2 = solve_m(2j * omega_h, bR2, bA2, bC2)
+            t1R, t1A, t1C = B_2d(qR, qC, vR0, vC0)
+            t2R, t2A, t2C = B_2d(qR.conjugate(), qC.conjugate(), vR2, vC2)
+            rc1 = 0.5 * (pR_c * (-2.0 * t1R + t2R) + pA_c * (-2.0 * t1A + t2A) + pC_c * (-2.0 * t1C + t2C)).real
+            return rc1 / omega_h, delta_fn(2j * omega_h)
+
         for kv, l1_ref in expected_l1.items():
             nf = compute_kuznetsov_hopf_normal_form(kv, 0, 25000.0, self.p)
             # Non-tautological eigenvector & biorthogonality checks
@@ -2060,6 +2171,45 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             self.assertAlmostEqual(ip.imag, 0.0, places=12)
             self.assertLess(nf["l1"], 0.0)
             self.assertLess(abs(nf["l1"] - l1_ref) / abs(l1_ref), 1.0e-4)
+            l1_2d, _ = _eval_2d_transfer(kv, nf["tau_h"], w)
+            self.assertLess(abs(l1_2d - nf["l1"]) / abs(nf["l1"]), 1.0e-12)
+
+        # Verify l_1(k) < 0 exhaustively across k in 2..15 & perturbation bound for k >= 16 + cascade limit
+        A1_inv = atlas["invariants"]["A1"]
+        B0_inv, B1_inv, C1_inv = atlas["invariants"]["B0"], atlas["invariants"]["B1"], atlas["invariants"]["C1"]
+        for kv in range(2, 17):
+            # Solve lower Hopf frequency via bisecting Beretta-Kuang crossing equation Phi_k(w) = Theta(w)
+            w_lo, w_hi = 0.10, atlas["RFDE"]["w"]
+            for _ in range(64):
+                wm = 0.5 * (w_lo + w_hi)
+                w2 = wm * wm
+                Pw_r, Pw_i = B1_inv - w2, B0_inv * wm
+                Qw_r, Qw_i = -A1_inv, -C1_inv * wm
+                mag_P2, mag_Q2 = Pw_r * Pw_r + Pw_i * Pw_i, Qw_r * Qw_r + Qw_i * Qw_i
+                M_sq = mag_P2 / mag_Q2
+                if M_sq <= 1.0:
+                    w_hi = wm
+                    continue
+                Phi_val = kv * math.atan(math.sqrt(M_sq ** (1.0 / kv) - 1.0))
+                ratio = -(Pw_r + 1j * Pw_i) / (Qw_r + 1j * Qw_i)
+                Th_val = (-cmath.phase(ratio)) % (2.0 * math.pi)
+                if Th_val > math.pi:
+                    Th_val -= 2.0 * math.pi
+                if Phi_val - Th_val > 0.0:
+                    w_hi = wm
+                else:
+                    w_lo = wm
+            wk = 0.5 * (w_lo + w_hi)
+            ratio = -((B1_inv - wk * wk) + 1j * B0_inv * wk) / (-A1_inv - 1j * C1_inv * wk)
+            Th_k = -cmath.phase(ratio)
+            tk = (kv / wk) * math.tan(Th_k / kv)
+            l1_k, d2w = _eval_2d_transfer(kv, tk, wk)
+            self.assertLess(l1_k, 0.0)
+            if kv == 16:
+                self.assertGreaterEqual(abs(d2w), 0.0697)
+
+        l1_inf, _ = _eval_2d_transfer(math.inf, atlas["RFDE"]["tau_Hopf"], atlas["RFDE"]["w"])
+        self.assertAlmostEqual(l1_inf, -1.445851e-7, delta=1.0e-10)
 
     def test_08_near_hopf_branching_law_poincare_verification(self):
         """Computational Prop 2(2) & Table 8A: Supercritical amplitude trap around Kuznetsov prediction."""
@@ -2733,7 +2883,7 @@ def generate_jmb_publication_figures(png_path="jmb_autonomous_6panel_atlas.png",
     ax = axes[1, 0]
     T_qs = [50.0 + 3800.0 * i / 120 for i in range(121)]
     C_qs = [solve_RC_given_T(Tv, 25000.0, p)[1] for Tv in T_qs]
-    ax.plot(T_qs, C_qs, "k--", linewidth=1.6, label=r"1D Fenichel Manifold $C_{\mathrm{qs}}(T)$")
+    ax.plot(T_qs, C_qs, "k--", linewidth=1.6, label=r"Quasi-Steady Nullcline $C_{\mathrm{qs}}(T)$")
     ax.axvspan(2285.7, 2836.7, color="#ffbb78", alpha=0.22)
     for tv, col, lbl in [(0.0, "#7f7f7f", r"$\tau=0\;\mathrm{d}$ ($413.2\;\mathrm{d}$)"),
                          (2.0, "#1f77b4", r"$\tau=2\;\mathrm{d}$ ($403.6\;\mathrm{d}$)"),

@@ -3051,7 +3051,7 @@ def generate_jmb_publication_atlases(prcc_cached=None):
     ax = axes[1, 0]
     T_qs = [20.0 + 3850.0 * i / 130 for i in range(131)]
     C_qs = [solve_RC_given_T(Tv, 25000.0, p)[1] for Tv in T_qs]
-    ax.plot(T_qs, C_qs, "k--", linewidth=1.8, label=r"1D Fenichel Slow Manifold $C_{\mathrm{qs}}(T)$")
+    ax.plot(T_qs, C_qs, "k--", linewidth=1.8, label=r"Quasi-Steady Nullcline $C_{\mathrm{qs}}(T)$")
     ax.axvspan(2285.7, 2836.7, color="#ffbb78", alpha=0.25, label=r"Bottleneck $W_{85}$")
     for tv, col, lbl in [
         (0.0, "#7f7f7f", r"$\tau=0\;\mathrm{d}$ ($t_{\mathrm{clear}}=413.2\;\mathrm{d}$)"),

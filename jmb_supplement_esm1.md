@@ -1,6 +1,6 @@
 # Online Resource 1: Solver verification suite and module dependency map
 
-**Article:** *Homeostatic compactification, distributed mitotic delays and bifurcation dynamics in CAR T-cell solid-tumour therapy* (Journal of Mathematical Biology)
+**Article:** *Plateaus, delayed expansion and oscillations in a model of CAR T-cell therapy for solid tumours* (Journal of Mathematical Biology)
 
 **Authors:** Hong Jia Zhu $^{1,*}$, Yuka Saito $^{2}$, Adam Stinchcombe $^{1}$
 

@@ -1,4 +1,4 @@
-# Homeostatic compactification, distributed mitotic delays and bifurcation dynamics in CAR T-cell solid-tumour therapy
+# Plateaus, delayed expansion and oscillations in a model of CAR T-cell therapy for solid tumours
 
 **Hong Jia Zhu** $^{1,*}$, **Yuka Saito** $^{2}$, **Adam Stinchcombe** $^{1}$
 

@@ -15,6 +15,7 @@ import json
 import math
 import pathlib
 import random
+import sys
 import time
 
 import matplotlib
@@ -25,11 +26,10 @@ from scipy.integrate import solve_ivp
 from scipy.optimize import brentq, minimize_scalar
 from scipy.stats import t as student_t
 
-BRAIN = pathlib.Path("/Users/nickzhu/.gemini/antigravity/brain/46656df6-9b71-485d-a773-de8186251403")
-SCRATCH = BRAIN / "scratch"
-FIGS_DIR = SCRATCH / "jmb_snjnl_pkg" / "figures"
-FIGS_DIR.mkdir(parents=True, exist_ok=True)
-OUT_JSON = SCRATCH / "jmb_ratio_results.json"
+REPO_DIR = pathlib.Path(__file__).resolve().parent
+FIGS_DIR = REPO_DIR / "figures"
+DATA_DIR = REPO_DIR / "data"
+OUT_JSON = DATA_DIR / "jmb_ratio_results.json"
 
 P_NOM = {
     "mu_t": 0.1510,
@@ -669,7 +669,55 @@ def compute_prcc(X, y):
     return prccs, pvals
 
 
+def verify_ratio_suite_quick():
+    """Fast SciPy cross-check of Paper 1 ratio-form thresholds against data/jmb_ratio_results.json."""
+    t0 = time.time()
+    assert OUT_JSON.exists(), f"Missing {OUT_JSON}"
+    data = json.loads(OUT_JSON.read_text(encoding="utf-8"))
+
+    # 1. Equilibria & fold
+    R_tr = float(brentq(lambda R: P_NOM["mu_r"] * s_R_fn(P_NOM["K"] - R, R) - (P_NOM["mu_r"] / P_NOM["K_R"]) * R - P_NOM["d_r"], 1.0, 500.0, xtol=1e-12))
+    assert abs(R_tr - 16.997875) < 1.0e-3
+    assert abs((P_NOM["K"] - R_tr) - 5883.002125) < 1.0e-3
+    def m_KR(KR):
+        res = minimize_scalar(lambda T: -g_fn(T, KR), bounds=(1500.0, 3500.0), method="bounded", options={"xatol": 1e-10})
+        return float(-res.fun)
+    KR_fold = float(brentq(m_KR, 13000.0, 20000.0, xtol=1e-10))
+    assert abs(KR_fold - 15340.0928) < 1.0e-2
+    assert abs(data["section3_4_equilibria_fold"]["KR_fold"] - KR_fold) < 1.0e-4
+
+    # 2. Hopf thresholds & universal supercriticality
+    hopf_rem = data["hopf_and_fibre"]["remission"]
+    assert abs(hopf_rem["rfde"]["tau"] - 3.805302) < 1.0e-4
+    assert abs(hopf_rem["by_k"]["2"]["tau"] - 5.485782) < 1.0e-4
+    assert all(hopf_rem["by_k"][str(k)]["l1"] < 0.0 for k in (2, 3, 4, 8, 16, 32))
+    assert abs(data["hopf_and_fibre"]["tau_coex_13000"]["2"] - 3.4132) < 1.0e-3
+
+    # 3. SciPy LSODA bypass (tau=0 vs 4 d), (k=4, tau=4) escape & beyond-fold Hopf cure
+    m0 = classify_and_metrics(tau=0.0, k=2, method="LSODA", rtol=1e-9, atol=1e-12)
+    m4 = classify_and_metrics(tau=4.0, k=2, method="LSODA", rtol=1e-9, atol=1e-12)
+    m_esc = classify_and_metrics(tau=4.0, k=4, method="LSODA", rtol=1e-9, atol=1e-12)
+    p13 = dict(P_NOM, K_R=13000.0)
+    m_bf = classify_and_metrics((3000.0, 0.0, 300.0, 800.0), p=p13, tau=4.0, k=2, t_end=1000.0, method="LSODA", rtol=1e-9, atol=1e-12)
+    assert m0["outcome"] == "cure" and abs(m0["t_clear"] - 422.85) < 0.10
+    assert m4["outcome"] == "cure" and abs(m4["t_clear"] - 254.54) < 0.10
+    assert m_esc["outcome"] == "escape" and abs(m_esc["C_max"] - 1689.45) < 0.5
+    assert m_bf["outcome"] == "cure" and abs(m_bf["t_clear"] - 503.8) < 1.0
+    print(
+        f"[jmb_ratio_model_suite --verify-only] PASS ({time.time() - t0:.2f}s): "
+        f"E_TR=({P_NOM['K']-R_tr:.2f},{R_tr:.2f}), KR_fold={KR_fold:.2f}, "
+        f"tc0={m0['t_clear']:.2f}d, tc4={m4['t_clear']:.2f}d, "
+        f"esc(4,4) Cmax={m_esc['C_max']:.2f}, bf_tau4={m_bf['t_clear']:.2f}d"
+    )
+
+
 def main():
+    if "--verify-only" in sys.argv:
+        verify_ratio_suite_quick()
+        return
+
+    FIGS_DIR.mkdir(parents=True, exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     t0_all = time.time()
     results = {}
 
@@ -1155,11 +1203,9 @@ def main():
     # ==================================================================
     def save_fig(fig, num):
         pdf_p = FIGS_DIR / f"Fig{num}.pdf"
-        png_p = SCRATCH / f"Fig{num}_preview.png"
         fig.savefig(pdf_p, bbox_inches="tight", dpi=300)
-        fig.savefig(png_p, bbox_inches="tight", dpi=240)
         plt.close(fig)
-        print(f"Saved {pdf_p} and {png_p}")
+        print(f"Saved {pdf_p}")
 
     # --- Fig 2: Fold and bottleneck ---
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.2, 2.85), constrained_layout=True)

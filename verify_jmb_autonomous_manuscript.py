@@ -2951,11 +2951,11 @@ def generate_jmb_publication_figures(png_path="jmb_autonomous_6panel_atlas.png",
     T_qs = [50.0 + 3800.0 * i / 120 for i in range(121)]
     C_qs = [solve_RC_given_T(Tv, 25000.0, p)[1] for Tv in T_qs]
     ax.plot(T_qs, C_qs, "k--", linewidth=1.6, label=r"Quasi-Steady Nullcline $C_{\mathrm{qs}}(T)$")
-    ax.axvspan(2285.7, 2836.7, color="#ffbb78", alpha=0.22)
-    for tv, col, lbl in [(0.0, "#7f7f7f", r"$\tau=0\;\mathrm{d}$ ($413.2\;\mathrm{d}$)"),
-                         (2.0, "#1f77b4", r"$\tau=2\;\mathrm{d}$ ($403.6\;\mathrm{d}$)"),
-                         (4.0, "#ff7f0e", r"$\tau=4\;\mathrm{d}$ ($248.4\;\mathrm{d}$)"),
-                         (6.0, "#d62728", r"$\tau=6\;\mathrm{d}$ ($147.8\;\mathrm{d}$)")]:
+    ax.axvspan(2300.0, 2850.0, color="#ffbb78", alpha=0.22)
+    for tv, col, lbl in [(0.0, "#7f7f7f", r"$\tau=0\;\mathrm{d}$ ($422.9\;\mathrm{d}$)"),
+                         (2.0, "#1f77b4", r"$\tau=2\;\mathrm{d}$ ($413.5\;\mathrm{d}$)"),
+                         (4.0, "#ff7f0e", r"$\tau=4\;\mathrm{d}$ ($254.5\;\mathrm{d}$)"),
+                         (5.0, "#d62728", r"$\tau=5\;\mathrm{d}$ ($191.5\;\mathrm{d}$)")]:
         z = [3200.0, 0.0, 300.0, 0.0, 0.0, 500.0]
         tr_T, tr_C = [3200.0], [500.0]
         for _ in range(int(430.0 / 0.25)):
@@ -2972,11 +2972,11 @@ def generate_jmb_publication_figures(png_path="jmb_autonomous_6panel_atlas.png",
     # Panel E (Fig 5): Post-Fold Separatrix Deformation T_sep(C_0; tau)
     ax = axes[1, 1]
     C0_grid = [600.0, 700.0, 800.0, 900.0, 1000.0, 1100.0]
-    sep0 = [bisect_post_fold_separatrix(c0, tau=0.0, k=2, K_R=13000.0, dt=0.5, n_iter=10, p=p) for c0 in C0_grid]
-    sep4 = [bisect_post_fold_separatrix(c0, tau=4.0, k=2, K_R=13000.0, dt=0.5, n_iter=10, p=p) for c0 in C0_grid]
+    sep0 = [bisect_post_fold_separatrix(c0, tau=0.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=10, p=p) for c0 in C0_grid]
+    sep3 = [bisect_post_fold_separatrix(c0, tau=3.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=10, p=p) for c0 in C0_grid]
     ax.plot(C0_grid, sep0, "s--", color="#555555", linewidth=1.8, label=r"Instantaneous $\tau = 0\;\mathrm{d}$")
-    ax.plot(C0_grid, sep4, "o-", color="#2ca02c", linewidth=2.0, label=r"Delayed $\tau = 4\;\mathrm{d},\; k = 2$")
-    ax.fill_between(C0_grid, sep0, sep4, color="#98df8a", alpha=0.35, label=r"Clearance Basin Expansion")
+    ax.plot(C0_grid, sep3, "o-", color="#2ca02c", linewidth=2.0, label=r"Delayed $\tau = 3\;\mathrm{d},\; k = 2$")
+    ax.fill_between(C0_grid, sep0, sep3, color="#98df8a", alpha=0.35, label=r"Clearance Basin Expansion")
     ax.set_xlabel(r"Initial Effector Bolus $C_0$ [cells/RVE]")
     ax.set_ylabel(r"Critical Burden $T_{\mathrm{sep}}(C_0)$ [cells/RVE]")
     ax.set_title(r"(e) Post-Fold Separatrix Shift ($K_R = 13{,}000 \leq K_R^{\mathrm{fold}}$)")

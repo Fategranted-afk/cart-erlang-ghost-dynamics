@@ -44,8 +44,8 @@ try:
 except ImportError:
     HAS_TORCH = False
 
-_LOCAL_BRAIN = pathlib.Path("/Users/nickzhu/.gemini/antigravity/brain/46656df6-9b71-485d-a773-de8186251403")
-SCRATCH_DIR = (_LOCAL_BRAIN / "scratch") if (_LOCAL_BRAIN / "scratch").exists() else pathlib.Path(".")
+_REPO_DIR = pathlib.Path(__file__).resolve().parent if "__file__" in globals() else pathlib.Path(".")
+SCRATCH_DIR = (_REPO_DIR / "data") if (_REPO_DIR / "data").exists() else _REPO_DIR
 RESULTS_PATH = SCRATCH_DIR / "sirsv_papers123_validation.json"
 
 P_SIRSV = {

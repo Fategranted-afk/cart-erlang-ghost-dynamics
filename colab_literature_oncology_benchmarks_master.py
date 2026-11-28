@@ -32,7 +32,8 @@ import pathlib
 import sys
 import unittest
 
-_LOCAL_SCRATCH = pathlib.Path("/Users/nickzhu/.gemini/antigravity/brain/46656df6-9b71-485d-a773-de8186251403/scratch")
+_REPO_DIR = pathlib.Path(__file__).resolve().parent if "__file__" in globals() else pathlib.Path(".")
+_DATA_DIR = _REPO_DIR / "data"
 
 
 # ==============================================================================
@@ -121,14 +122,14 @@ def phi_CAR(T, C, p=P_NOM_JMB):
 
 def phi_IT2(T, I, p=P_NOM_JMB):
     l, eps = p["l"], p["eps"]
-    Il = max(0.0, I) ** l
-    return (p["delta_I"] * Il / (max(0.0, T) + Il + eps)) ** 2
+    Tl, Il = max(0.0, T) ** l, max(0.0, I) ** l
+    return (p["delta_I"] * Il / (Tl + Il + eps)) ** 2
 
 
 def phi_RT2(T, R, p=P_NOM_JMB):
     l, eps = p["l"], p["eps"]
-    Rl = max(0.0, R) ** l
-    return (p["delta_C"] * Rl / (max(0.0, T) + Rl + eps)) ** 2
+    Tl, Rl = max(0.0, T) ** l, max(0.0, R) ** l
+    return (p["delta_C"] * Rl / (Tl + Rl + eps)) ** 2
 
 
 def rhs_4d(t, x, p=P_NOM_JMB):
@@ -442,8 +443,16 @@ def run_paper1_autonomous_benchmarks():
         dt=0.02,
         t_end=500.0,
     )
-    sep_ours_tau0 = bisect_post_fold_separatrix(600.0, tau=0.0, k=2, K_R=13000.0, dt=0.25, n_iter=12, p=p)
-    sep_ours_tau4 = bisect_post_fold_separatrix(600.0, tau=4.0, k=2, K_R=13000.0, dt=0.25, n_iter=12, p=p)
+    sep_ours_tau0 = bisect_post_fold_separatrix(600.0, tau=0.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=12, p=p)
+    sep_ours_tau3 = bisect_post_fold_separatrix(600.0, tau=3.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=12, p=p)
+    p13 = dict(p, K_R=13000.0)
+    z_bf = [3000.0, 0.0, 300.0, 0.0, 0.0, 800.0]
+    tc_bf_hopf = None
+    for s_bf in range(int(700.0 / 0.25)):
+        z_bf = _jmb_rk4_step(lambda t_v, st: rhs_erlang(t_v, st, p13, tau=4.0, k=2), z_bf, 0.25)
+        if tc_bf_hopf is None and z_bf[0] <= 1.0:
+            tc_bf_hopf = round((s_bf + 1) * 0.25, 2)
+            break
 
     return {
         "hill_submodel_max_diff": max_hill_diff,
@@ -461,7 +470,11 @@ def run_paper1_autonomous_benchmarks():
             "T_sep_C600": sep_bar21_C600,
         },
         "Proposed_Compactified_tau0": {**res_ours_tau0, "T_sep_C600_KR13k": round(sep_ours_tau0, 1)},
-        "Proposed_Compactified_tau4_k2": {**res_ours_tau4, "T_sep_C600_KR13k": round(sep_ours_tau4, 1)},
+        "Proposed_Compactified_tau4_k2": {
+            **res_ours_tau4,
+            "T_sep_C600_KR13k_tau3": round(sep_ours_tau3, 1),
+            "beyond_fold_hopf_tclear_tau4": tc_bf_hopf,
+        },
     }
 
 
@@ -760,17 +773,17 @@ def compute_all_benchmarks():
 def save_benchmark_json(payload):
     text = json.dumps(payload, indent=2)
     saved_paths = []
-    local_out = pathlib.Path(".") / "literature_oncology_benchmarks.json"
-    try:
-        local_out.write_text(text, encoding="utf-8")
-        saved_paths.append(local_out)
-    except OSError:
-        pass
-    if _LOCAL_SCRATCH.exists():
-        scratch_out = _LOCAL_SCRATCH / "literature_oncology_benchmarks.json"
-        if not saved_paths or scratch_out.resolve() != local_out.resolve():
-            scratch_out.write_text(text, encoding="utf-8")
-            saved_paths.append(scratch_out)
+    if _DATA_DIR.exists():
+        data_out = _DATA_DIR / "literature_oncology_benchmarks.json"
+        data_out.write_text(text, encoding="utf-8")
+        saved_paths.append(data_out)
+    else:
+        local_out = pathlib.Path(".") / "literature_oncology_benchmarks.json"
+        try:
+            local_out.write_text(text, encoding="utf-8")
+            saved_paths.append(local_out)
+        except OSError:
+            pass
     return saved_paths
 
 
@@ -795,7 +808,7 @@ def print_benchmark_tables(payload):
         ("OwensBozic21 (Hill tau=0)", p1["OwensBozic21_hill_tau0"], f"Tsep={p1['OwensBozic21_hill_tau0']['T_sep_C600']:.2f}"),
         ("Barros21 (CARTmath biphasic)", p1["Barros21_CARTmath"], f"CM={p1['Barros21_CARTmath']['CM_end_500d']:.2f}"),
         ("Proposed Compactified (tau=0)", p1["Proposed_Compactified_tau0"], f"Tsep={p1['Proposed_Compactified_tau0']['T_sep_C600_KR13k']:.1f}"),
-        ("Proposed Compactified (tau=4,k=2)", p1["Proposed_Compactified_tau4_k2"], f"Tsep={p1['Proposed_Compactified_tau4_k2']['T_sep_C600_KR13k']:.1f}"),
+        ("Proposed Compactified (tau=4,k=2)", p1["Proposed_Compactified_tau4_k2"], f"Tsep(t3)={p1['Proposed_Compactified_tau4_k2']['T_sep_C600_KR13k_tau3']:.1f}"),
     ]
     for lbl, r, extra in rows_p1:
         tc_str = f"{r['t_clear']:.2f}" if r["t_clear"] is not None else "None"
@@ -844,7 +857,7 @@ class TestLiteratureOncologyBenchmarks(unittest.TestCase):
 
     def test_02_depillis06_uncompactified_blowup_vs_compactified(self):
         dp = self.p["paper1_autonomous_oncology_benchmarks"]["dePillis06_uncompactified_tau0"]
-        self.assertAlmostEqual(dp["t_clear"], 263.38, delta=0.10)
+        self.assertAlmostEqual(dp["t_clear"], 265.64, delta=0.10)
         self.assertGreater(dp["R50_effector_free_uncompactified"], 1.0e8)
         self.assertLess(dp["R50_effector_free_compactified"], 25000.0)
 
@@ -870,12 +883,14 @@ class TestLiteratureOncologyBenchmarks(unittest.TestCase):
         p1 = self.p["paper1_autonomous_oncology_benchmarks"]
         t0 = p1["Proposed_Compactified_tau0"]
         t4 = p1["Proposed_Compactified_tau4_k2"]
-        self.assertAlmostEqual(t0["t_clear"], 413.14, delta=0.20)
-        self.assertAlmostEqual(t4["t_clear"], 248.32, delta=0.20)
+        self.assertAlmostEqual(t0["t_clear"], 422.85, delta=0.20)
+        self.assertAlmostEqual(t4["t_clear"], 254.54, delta=0.20)
         self.assertLess(t4["t_clear"], t0["t_clear"])
-        self.assertAlmostEqual(t0["T_sep_C600_KR13k"], 2182.2, delta=1.0)
-        self.assertAlmostEqual(t4["T_sep_C600_KR13k"], 2457.3, delta=1.0)
-        self.assertGreater(t4["T_sep_C600_KR13k"], t0["T_sep_C600_KR13k"])
+        self.assertAlmostEqual(t0["T_sep_C600_KR13k"], 2181.6, delta=1.5)
+        self.assertAlmostEqual(t4["T_sep_C600_KR13k_tau3"], 2221.6, delta=1.5)
+        self.assertGreater(t4["T_sep_C600_KR13k_tau3"] - t0["T_sep_C600_KR13k"], 35.0)
+        self.assertIsNotNone(t4["beyond_fold_hopf_tclear_tau4"])
+        self.assertAlmostEqual(t4["beyond_fold_hopf_tclear_tau4"], 503.8, delta=3.0)
 
     def test_07_v8_kp98_analytical_s1_crit_and_care_residual(self):
         v8 = self.p["paper2_v8_kirschner_panetta_1998"]
@@ -968,9 +983,9 @@ def render_literature_benchmarks_6panel(payload):
     ax.plot(ts_kuz, [y[0] for y in ys_kuz], color="#8c564b", lw=1.8, label=r"Kuznetsov 94 ($t_{\mathrm{clr}}=1.78\;\mathrm{d}$)")
     ax.plot(ts_bar, [y[0] for y in ys_bar], color="#9467bd", lw=1.8, label=r"Barros 21 CARTmath ($15.0\;\mathrm{d}$)")
     ax.plot(ts_ob, [y[0] for y in ys_ob], color="#17becf", lw=1.8, label=r"Owens-Bozic 21 ($115.7\;\mathrm{d}$)")
-    ax.plot(ts_dp, [y[0] for y in ys_dp], color="#7f7f7f", ls="--", lw=1.6, label=r"de Pillis 06 ($263.4\;\mathrm{d}$)")
-    ax.plot(ts_o0, [y[0] for y in ys_o0], color="#1f77b4", lw=1.8, label=r"Proposed $\tau=0$ ($413.1\;\mathrm{d}$)")
-    ax.plot(ts_o4, [y[0] for y in ys_o4], color="#d62728", lw=2.1, label=r"Proposed $\tau=4\;\mathrm{d}$ ($248.3\;\mathrm{d}$)")
+    ax.plot(ts_dp, [y[0] for y in ys_dp], color="#7f7f7f", ls="--", lw=1.6, label=r"de Pillis 06 ($265.6\;\mathrm{d}$)")
+    ax.plot(ts_o0, [y[0] for y in ys_o0], color="#1f77b4", lw=1.8, label=r"Proposed $\tau=0$ ($422.9\;\mathrm{d}$)")
+    ax.plot(ts_o4, [y[0] for y in ys_o4], color="#d62728", lw=2.1, label=r"Proposed $\tau=4\;\mathrm{d}$ ($254.5\;\mathrm{d}$)")
     ax.set_xlim(0, 500)
     ax.set_xlabel(r"Time $t$ [days]")
     ax.set_ylabel(r"Target Tumour Burden $T(t)$ [cells/RVE]")
@@ -1066,22 +1081,10 @@ def render_literature_benchmarks_6panel(payload):
 
     fig.tight_layout()
 
-    saved_figs = []
     png_path = pathlib.Path(".") / "literature_oncology_benchmarks_6panel.png"
     pdf_path = pathlib.Path(".") / "literature_oncology_benchmarks_6panel.pdf"
-    try:
-        fig.savefig(png_path, dpi=220, bbox_inches="tight")
-        fig.savefig(pdf_path, bbox_inches="tight")
-        saved_figs.append(png_path)
-    except OSError:
-        pass
-    if _LOCAL_SCRATCH.exists():
-        s_png = _LOCAL_SCRATCH / "literature_oncology_benchmarks_6panel.png"
-        s_pdf = _LOCAL_SCRATCH / "literature_oncology_benchmarks_6panel.pdf"
-        if not saved_figs or s_png.resolve() != png_path.resolve():
-            fig.savefig(s_png, dpi=220, bbox_inches="tight")
-            fig.savefig(s_pdf, bbox_inches="tight")
-            png_path, pdf_path = s_png, s_pdf
+    fig.savefig(png_path, dpi=220, bbox_inches="tight")
+    fig.savefig(pdf_path, bbox_inches="tight")
 
     # Triple-redundant Colab inline rendering
     plt.show()

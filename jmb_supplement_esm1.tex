@@ -1,0 +1,161 @@
+\documentclass[sn-mathphys-ay]{sn-jnl}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+% Custom macros for Paper 1 (7-bit ASCII clean)
+\newif\ifshowtodos
+\showtodostrue
+
+\newcommand{\todo}[1]{%
+  \ifshowtodos
+    {\par\noindent\textcolor{red}{\textbf{[To verify/fill: }#1\textbf{]}}\par}%
+  \fi
+}
+
+% Notation macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Cset}{\mathbb{C}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\ee}{\mathrm{e}}
+\newcommand{\ii}{\mathrm{i}}
+\newcommand{\RePart}{\operatorname{Re}}
+\newcommand{\ImPart}{\operatorname{Im}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\dist}{\operatorname{dist}}
+
+% Model quantities
+\newcommand{\PhiI}{\Phi_{I}}
+\newcommand{\PhiCAR}{\Phi_{\mathrm{CAR}}}
+\newcommand{\PhiIT}{\Phi_{IT2}}
+\newcommand{\PhiRT}{\Phi_{RT2}}
+\newcommand{\KR}{K_{R}}
+\newcommand{\KRfold}{K_{R}^{\mathrm{fold}}}
+\newcommand{\tauH}{\tau_{\mathrm{Hopf}}}
+\newcommand{\taucoex}{\tau_{\mathrm{coex}}}
+\newcommand{\taufib}{\tau_{\mathrm{fib}}}
+\newcommand{\Tsep}{T_{\mathrm{sep}}}
+\newcommand{\tclear}{t_{\mathrm{clear}}}
+\newcommand{\chicm}{\chi_{\mathrm{cm}}}
+\newcommand{\PiKR}{\Pi_{K_R}}
+\newcommand{\Pivar}{\Pi_{\mathrm{var}}}
+\newcommand{\mi}{\mathcal{M}_{I}}
+\newcommand{\mzz}{\mathcal{M}_{00}}
+\newcommand{\eps}{\varepsilon}
+
+% Equilibria
+\newcommand{\Ezero}{E_0}
+\newcommand{\Eesc}{E_{\mathrm{esc}}}
+\newcommand{\Ehom}{E_{\mathrm{hom}}^{*}}
+\newcommand{\ETR}{E_{TR}^{*}}
+\newcommand{\EIR}{E_{IR}^{*}}
+\newcommand{\Ecure}{E_{\mathrm{cure}}^{*}}
+\newcommand{\Ecoex}{E_{\mathrm{coex}}}
+\newcommand{\Enode}{E_{\mathrm{node}}}
+\newcommand{\Esad}{E_{\mathrm{sad}}}
+
+% Units
+\newcommand{\perday}{\mathrm{d}^{-1}}
+\newcommand{\cells}{\mathrm{cells}}
+
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thetable}{S\arabic{table}}
+
+\begin{document}
+
+\title[Online Resource 1: Verification Suite]{Online Resource 1: Solver verification suite and module dependency map for ``Homeostatic compactification, distributed mitotic delays and bifurcation dynamics in CAR T-cell solid-tumour therapy''}
+
+\author*[1]{\fnm{Hong Jia} \sur{Zhu}}
+\author[2]{\fnm{Yuka} \sur{Saito}}
+\author[1]{\fnm{Adam} \sur{Stinchcombe}}
+
+\affil*[1]{\orgdiv{Department of Mathematics}, \orgname{University of Toronto}, \orgaddress{\city{Toronto}, \state{ON}, \country{Canada}}}
+\affil[2]{\orgdiv{Department of Statistical Sciences}, \orgname{University of Toronto}, \orgaddress{\city{Toronto}, \state{ON}, \country{Canada}}}
+
+\maketitle
+
+\section{Seven-benchmark solver verification suite (V1--V7)}\label{sec:V1V7}
+
+Before running the autonomous CAR T-cell model (Eq.~(3) of the main article), the numerical operators used in our proofs and simulations were validated independently against seven analytical and benchmark problems with known closed-form invariants (Table~\ref{tab:V1V7}), implemented in our zero-dependency Python verification suite (\texttt{verify\_jmb\_autonomous\_manuscript.py}, tests 13--19):
+\begin{itemize}
+\item \textbf{V1 (Parabolic fold ghost and RK4 order).} Integration of the normal form $\dot{x} = -\varepsilon - x^2$ across the bottleneck reproduces the exact analytic delay $\pi/\sqrt{\varepsilon} = 97.34654892$ ($\varepsilon = 1.04\times 10^{-3}$) \citep{strogatz2015} to $<10^{-8}$ relative error, while Verhulst logistic refinement confirms empirical fourth-order RK4 convergence ($p = 4.000 \pm 0.01$).
+\item \textbf{V2 (Delay crossing and Hutchinson/MacDonald limit).} Closed-form Erlang-$k$ stability bounds \citep{macdonald1978} match numerical crossings to $<10^{-12}$, converging monotonically from above as $k\to\infty$ to Wright's $\pi/2$ crossing for Hutchinson's delayed logistic equation \citep{hutchinson1948,wright1955}, with cubic-Hermite knot-exact linear DDE error $<10^{-14}$.
+\item \textbf{V3 (Beretta--Kuang finite instability bubble).} For mortality-modulated delayed feedback \citep{beretta2002,cooke1986}, numerical root finding recovers exact switch points $\tau_- = 0.559046$ and $\tau_+ = 5.057466$ together with opposite crossing speeds $\dd\RePart\lambda/\dd\tau > 0$ at $\tau_-$ and $< 0$ at $\tau_+$.
+\item \textbf{V4 (Non-normal Bautin/Kuznetsov $l_1$ invariance).} Under non-orthogonal similarity transformations on a supercritical Hopf normal form \citep{guckenheimer1983,kuznetsov1998}, our solver invariant recovers $l_1 = -0.500000000000$ to $12$ decimal places and matches converged RK4 limit-cycle radius within $1.2\%$.
+\item \textbf{V5 (Separatrix shooting in planar tumour--immune and non-gradient flows).} Shooting bisection reproduces the exact saddle equilibrium $(0.759765, 267.797961)$ and stable manifold slope of \citet{kuznetsov1994} to $<5\times 10^{-4}$ relative error, and locates the exact separatrix $x_{\mathrm{sep}}=0$ of the symmetric Maier--Stein system \citep{maier1993} to $<10^{-12}$.
+\item \textbf{V6 (LHS-PRCC dummy falsification gate).} On synthetic monotonic test functions augmented with a decoupled uniform dummy parameter ($N=240$), PRCC recovers strong sign correlations ($|r|>0.85$) while keeping the dummy variable below statistical significance ($|r|<0.08$, $|t|<1.970$) \citep{marino2008}.
+\item \textbf{V7 (Cross-domain SIRSV/SIRS epidemic operator audit).} Operators O1--O6 were audited on an autonomous compartmental SIRSV model \citep{hethcote2000,kermack1927}, confirming Kermack--McKendrick peak ($0.30580734$), Little's Law cascade conservation ($<10^{-14}$), $k=12$ Beretta--Kuang bubble ($[12.0205, 17.0462]$), supercritical $l_1<0$, transverse Floquet multiplier ($0.8895<1$), herd threshold bisection ($0.331581$ vs $0.331506$), and PRCC dummy null ($p>0.05$).
+\end{itemize}
+
+\begin{table}[!htbp]
+\caption{Summary of independent seven-benchmark verification suite (V1--V7)}\label{tab:V1V7}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llll}
+\toprule
+ID & Benchmark target & Verified numerical criterion & Measured tolerance \\
+\midrule
+V1 & Parabolic fold ghost \citep{strogatz2015} & Analytic transit $\pi/\sqrt{\varepsilon}=97.34654892$, RK4 order $4.00$ & Rel.\ err.\ $<10^{-8}$ \\
+V2 & Erlang-$k$/RFDE crossing \citep{macdonald1978,wright1955} & Monotone convergence to Wright $\pi/2$; linear DDE & Diff.\ $<10^{-12}$ / $<10^{-14}$ \\
+V3 & Mortality instability bubble \citep{beretta2002,cooke1986} & Dual crossings $\tau_-=0.559046$, $\tau_+=5.057466$ & Acc.\ $<10^{-6}$ \\
+V4 & Similarity-invariant $l_1$ \citep{guckenheimer1983,kuznetsov1998} & Canonical $l_1 = -0.500000000000$ under tilt & Err.\ $<10^{-12}$ \\
+V5 & Planar separatrices \citep{kuznetsov1994,maier1993} & BCL1 saddle and Maier--Stein $x_{\mathrm{sep}}=0$ & Err.\ $<5\times 10^{-4}$ / $<10^{-12}$ \\
+V6 & LHS-PRCC dummy gate \citep{marino2008} & Dummy null ($|r|<0.08$, $|t|<1.970$) & Monotone $|r|>0.85$ \\
+V7 & Cross-domain SIRSV \citep{hethcote2000,kermack1927} & Peak, Little's Law, $k=12$ bubble, Floquet $0.8895$ & Conserv.\ $<10^{-14}$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\section{Logical dependency map across theorems and numerical results}\label{sec:deps}
+
+Table~\ref{tab:deps} traces how each analytical result in Sections~3--4 underpins subsequent proofs and computational outputs in Section~5.
+
+\begin{table}[!htbp]
+\caption{Inter-module mathematical dependency map across Sections 3--5}\label{tab:deps}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lll}
+\toprule
+Result & Upstream prerequisites & Downstream dependents \\
+\midrule
+Theorem 1 (Regularity and Nagumo) & Model Eqs.~(1)--(3) & Theorem 2, Theorem 4 (axes), $\mi,\mzz$ invariance \\
+Theorem 2 (Global attractor) & Theorem 1, $\KR<\infty$ & Theorem 3(2)--(3), boundedness of PRCC/maps \\
+Theorem 3 (Little's Law and limits) & Theorem 2, Eqs.~(3)--(4) & Theorem 4 equilibria, Theorem 6 RFDE limit \\
+Theorem 4 (16-stratum census) & Theorem 1, Theorem 3(1) & Proposition 1, Theorem 5 ($\mathcal{S}_{+0++}$), Theorem 6 \\
+Proposition 1 (Frozen-$T$ $\mi$) & Theorem 4, $\KR\ge 13{,}000$ & Proposition 2, Numerical Result 2 ($\taufib$) \\
+Proposition 2 and Theorem 5 (Fold) & Proposition 1, Schur split & Numerical Result 1 (Table 4), Theorem 8 \\
+Theorem 6 (Hopf and universal $l_1<0$) & Theorem 3(3), Theorem 4 ($\Ecure$) & Theorem 7, Numerical Result 4 (Tables 5, 8, Fig.~5) \\
+Theorem 7 (Floquet stability) & Theorem 6 ($\Gamma_\tau \subset \mzz$) & Numerical Result 4 (Table 9) \\
+Theorem 8 ($\Ecoex$ Hopf) & Theorem 5 ($\KR<\KRfold$) & Numerical Result 5 (Table 10, Fig.~6) \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\section{Beyond-fold clearance time across initial tumour burden}\label{sec:beyondT0}
+
+Table~\ref{tab:T0sweep} supplements Section~5.6 ($\KR = 13{,}000 < \KRfold$, $C_0 = 800$, $k = 2$, $\tau = 4$ d) by recording clearance times across initial burdens $T_0 \in [1{,}000,\, 5{,}800]$ cells. Below the fold window ($T_0 \le 1{,}800$), tumours clear rapidly without entering long bottleneck oscillations; inside and above $W$ ($T_0 \ge 2{,}600$), trajectories remain briefly in oscillating coexistence before crossing the separatrix via Hopf cycles ($390.17$--$548.47$ d).
+
+\begin{table}[!htbp]
+\caption{Clearance time $t_{\mathrm{clear}}(T_0)$ beyond the fold ($\KR = 13{,}000$, $k=2$, $\tau=4$ d, $C_0 = 800$ cells)}\label{tab:T0sweep}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lllllll}
+\toprule
+$T_0$ (cells) & $1{,}000$ & $1{,}400$ & $1{,}800$ & $2{,}200$ & $2{,}600$ & $3{,}000$ \\
+$t_{\mathrm{clear}}$ (d) & $67.06$ & $83.68$ & $118.04$ & $299.36$ & $548.47$ & $503.79$ \\
+\midrule
+$T_0$ (cells) & $3{,}400$ & $3{,}800$ & $4{,}200$ & $4{,}600$ & $5{,}000$ & $5{,}400$ \\
+$t_{\mathrm{clear}}$ (d) & $473.89$ & $451.46$ & $434.16$ & $419.93$ & $409.06$ & $399.16$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\section{Data and verification script availability}\label{sec:data}
+
+The standalone verification script (\texttt{verify\_jmb\_autonomous\_manuscript.py}, $21/21$ passing unit tests) and the full SciPy ratio-form computational suite (\texttt{jmb\_ratio\_model\_suite.py}, \texttt{jmb\_ratio\_results.json}) reproduce all main-text tables, figures and Online Resource~1 checks deterministically.
+
+\bibliographystyle{sn-mathphys-ay}
+\bibliography{jmb_supplement_references}
+
+\end{document}

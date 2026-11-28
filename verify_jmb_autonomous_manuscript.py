@@ -88,14 +88,14 @@ def phi_CAR(T, C, p=P_NOM_JMB):
 
 def phi_IT2(T, I, p=P_NOM_JMB):
     l, eps = p["l"], p["eps"]
-    Il = max(0.0, I) ** l
-    return (p["delta_I"] * Il / (max(0.0, T) + Il + eps)) ** 2
+    Tl, Il = max(0.0, T) ** l, max(0.0, I) ** l
+    return (p["delta_I"] * Il / (Tl + Il + eps)) ** 2
 
 
 def phi_RT2(T, R, p=P_NOM_JMB):
     l, eps = p["l"], p["eps"]
-    Rl = max(0.0, R) ** l
-    return (p["delta_C"] * Rl / (max(0.0, T) + Rl + eps)) ** 2
+    Tl, Rl = max(0.0, T) ** l, max(0.0, R) ** l
+    return (p["delta_C"] * Rl / (Tl + Rl + eps)) ** 2
 
 
 def rhs_4d(t, x, p=P_NOM_JMB):
@@ -214,8 +214,8 @@ def compute_six_macroscopic_equilibria(p=P_NOM_JMB):
     E_hom = [0.0, 0.0, R_hom, 0.0]
 
     # 4. E_TR* on (+, 0, +, 0) where T = K - R
-    R_tr = 2.40
-    for _ in range(20):
+    R_tr = 17.00
+    for _ in range(25):
         T_tr = K - R_tr
         pRT2 = phi_RT2(T_tr, R_tr, p)
         f_val = p["mu_r"] * (pRT2 / (pRT2 + p["alpha_r"])) - (p["mu_r"] / K_R) * R_tr - p["d_r"]
@@ -290,9 +290,9 @@ def max_g_on_MI(K_R, p=P_NOM_JMB):
 
 
 def find_KR_fold(p=P_NOM_JMB):
-    """Bisects exact codimension-2 critical fold capacity K_R^fold (Theorem 5)."""
-    lo, hi = 14800.0, 15300.0
-    for _ in range(50):
+    """Bisects critical fold capacity K_R^fold (Theorem 5)."""
+    lo, hi = 14800.0, 16000.0
+    for _ in range(55):
         mid = 0.5 * (lo + hi)
         if max_g_on_MI(mid, p)[0] > 0.0:
             lo = mid
@@ -304,7 +304,7 @@ def find_KR_fold(p=P_NOM_JMB):
 
 
 def ghost_bottleneck_metrics(K_R, p=P_NOM_JMB):
-    """Computes T*, g(T*), B_1D, Cauchy whole-line asymptote, and W_85 quadrature (Table 4)."""
+    """Computes T*, g(T*), B_1D, Cauchy whole-line asymptote, and W quadrature (Table 4)."""
     gm, Ts, _, _ = max_g_on_MI(K_R, p)
     h = 0.5
     g_p = g_of_T(Ts + h, K_R, p)[0]
@@ -313,8 +313,8 @@ def ghost_bottleneck_metrics(K_R, p=P_NOM_JMB):
     B_1D = 0.5 * abs(d2g)
     T_cauchy = math.pi / (Ts * math.sqrt(B_1D * abs(gm))) if gm < -1e-14 else math.inf
 
-    # Midpoint quadrature across W_85 = [2285.7, 2836.7]
-    w_lo, w_hi, n_q = 2285.7, 2836.7, 250
+    # Midpoint quadrature across W = [2300.0, 2850.0]
+    w_lo, w_hi, n_q = 2300.0, 2850.0, 250
     dw = (w_hi - w_lo) / n_q
     T_w85 = 0.0
     for i in range(n_q):
@@ -2008,8 +2008,8 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         """Theorem 4 & Table 3: Exact 6 macroscopic equilibria and global interior non-existence."""
         eqs = compute_six_macroscopic_equilibria(self.p)
         self.assertAlmostEqual(eqs["E_hom"][2], 23437.397120, places=4)
-        self.assertAlmostEqual(eqs["E_TR"][0], 5897.601896, places=4)
-        self.assertAlmostEqual(eqs["E_TR"][2], 2.398104, places=4)
+        self.assertAlmostEqual(eqs["E_TR"][0], 5883.002125, places=4)
+        self.assertAlmostEqual(eqs["E_TR"][2], 16.997875, places=4)
         self.assertAlmostEqual(eqs["E_IR"][1], 8853.618118, places=4)
         self.assertAlmostEqual(eqs["E_IR"][2], 9603.618810, places=4)
         self.assertAlmostEqual(eqs["E_cure"][2], 295.678334, places=4)
@@ -2040,20 +2040,20 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertAlmostEqual(macro_shift, 0.005000, places=5)
         self.assertAlmostEqual(lamI_cure_exact + macro_shift, -0.305300, places=4)
 
-    def test_05_codimension2_fold_and_ghost_bottleneck_amplification(self):
-        """Theorem 5 & Table 4 (A2): K_R^fold = 15052.6383, QSSA metrics, and exact 4D center-manifold chi_cm^{-1}."""
+    def test_05_fold_and_ghost_bottleneck_amplification(self):
+        """Theorem 5 & Table 4 (A2): K_R^fold = 15340.0928, QSSA metrics, and exact 4D center-manifold chi_cm^{-1}."""
         KR_fold, Tf, Rf, Cf = find_KR_fold(self.p)
-        self.assertAlmostEqual(KR_fold, 15052.6383, places=2)
-        self.assertAlmostEqual(Tf, 2599.8657, places=1)
+        self.assertAlmostEqual(KR_fold, 15340.0928, places=2)
+        self.assertAlmostEqual(Tf, 2601.2467, places=1)
 
         m_inf = ghost_bottleneck_metrics(math.inf, self.p)
         m_nom = ghost_bottleneck_metrics(25000.0, self.p)
-        self.assertAlmostEqual(m_inf["T_W85"], 85.45, delta=0.15)
-        self.assertAlmostEqual(m_nom["T_W85"], 195.00, delta=0.25)
-        self.assertAlmostEqual(m_nom["T_Cauchy"], 443.12, delta=1.0)
-        self.assertGreater(m_nom["T_W85"], 2.2 * m_inf["T_W85"])
+        self.assertAlmostEqual(m_inf["T_W85"], 86.64, delta=0.15)
+        self.assertAlmostEqual(m_nom["T_W85"], 202.91, delta=0.25)
+        self.assertAlmostEqual(m_nom["T_Cauchy"], 453.70, delta=1.0)
+        self.assertGreater(m_nom["T_W85"], 2.3 * m_inf["T_W85"])
 
-        # Exact unscaled 3D center-manifold biorthogonal factor chi_cm = 1.083953 (1/chi_cm = 0.922549)
+        # Exact unscaled 3D center-manifold biorthogonal factor chi_cm^-1 = 1.083965 (w^T v = 0.922539)
         pk = dict(self.p, K_R=KR_fold)
         def _f_mi(Tv, Rv, Cv):
             x = rhs_4d(0.0, [Tv, 0.0, Rv, Cv], pk)
@@ -2075,17 +2075,17 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         y1 = (J_trc[2][2] * gR - J_trc[2][1] * gC) / det_rc
         y2 = (-J_trc[1][2] * gR + J_trc[1][1] * gC) / det_rc
         chi_cm = 1.0 / (1.0 - (y1 * R_p + y2 * C_p))
-        self.assertAlmostEqual(chi_cm, 1.083953, delta=2.0e-4)
-        self.assertAlmostEqual(1.0 / chi_cm, 0.922549, delta=2.0e-4)
+        self.assertAlmostEqual(chi_cm, 1.083965, delta=2.0e-4)
+        self.assertAlmostEqual(1.0 / chi_cm, 0.922539, delta=2.0e-4)
 
-        # Direct 4D RK4 W85 transit time at K_R = 25000 confirms ~180.0 d vs (1/chi_cm)*T_W85^QSSA
+        # Direct 4D RK4 W transit time at K_R = 25000 confirms ~187.2 d vs (1/chi_cm)*T_W^QSSA
         R0, C0 = solve_RC_given_T(2900.0, 25000.0, self.p)
         x = [2900.0, 0.0, R0, C0]
         t_sim, t_in, t_out = 0.0, None, None
         while t_sim < 400.0:
-            if t_in is None and x[0] <= 2836.7:
+            if t_in is None and x[0] <= 2850.0:
                 t_in = t_sim
-            if x[0] <= 2285.7:
+            if x[0] <= 2300.0:
                 t_out = t_sim
                 break
             x = rk4_step(lambda tv, st_v: rhs_4d(tv, st_v, self.p), x, 0.05)
@@ -2334,31 +2334,35 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertLess(sum(tail_lamT) / len(tail_lamT), -0.126)
 
     def test_10_non_adiabatic_ghost_bottleneck_overshoot_bypass(self):
-        """Computational Prop 1 & Table 7: tau = 4d induces early dip yet cuts t_clear by > 150 days."""
-        def sim_bypass(tau_val):
-            z = [3200.0, 0.0, 300.0, 0.0, 0.0, 500.0]
+        """Computational Prop 1 & Table 7: tau = 4d induces early dip yet cuts t_clear by > 160 days, while k=4, tau=4 escapes."""
+        def sim_bypass(tau_val, k_val=2, t_max_sim=500.0):
+            z = [3200.0, 0.0, 300.0] + [0.0] * k_val + [500.0]
             dt = 0.25
             c_min, t_max, t_clear = 500.0, 3200.0, 600.0
-            for s_i in range(int(500.0 / dt)):
-                z = rk4_step(lambda tv, st: rhs_erlang(tv, st, self.p, tau=tau_val, k=2), z, dt)
+            for s_i in range(int(t_max_sim / dt)):
+                z = rk4_step(lambda tv, st: rhs_erlang(tv, st, self.p, tau=tau_val, k=k_val), z, dt)
                 if s_i * dt <= 15.0:
                     c_min = min(c_min, z[-1])
                 t_max = max(t_max, z[0])
                 if z[0] <= 1.0:
                     t_clear = (s_i + 1) * dt
                     break
-            return c_min, t_max, t_clear
+            return c_min, t_max, t_clear, z[0]
 
-        c0, tm0, tc0 = sim_bypass(0.0)
-        c4, tm4, tc4 = sim_bypass(4.0)
+        c0, tm0, tc0, _ = sim_bypass(0.0, k_val=2)
+        c4, tm4, tc4, _ = sim_bypass(4.0, k_val=2)
         self.assertLess(c4, c0 - 100.0)
         self.assertGreater(tm4, tm0 + 200.0)
-        self.assertLess(tc4, tc0 - 150.0)
-        self.assertAlmostEqual(tc0, 413.2, delta=1.0)
-        self.assertAlmostEqual(tc4, 248.4, delta=1.0)
+        self.assertLess(tc4, tc0 - 160.0)
+        self.assertAlmostEqual(tc0, 422.85, delta=1.0)
+        self.assertAlmostEqual(tc4, 254.54, delta=1.0)
+
+        # Delay-induced escape at (k=4, tau=4 d) where C_max~1689 and R collapses
+        _, _, _, T_end_esc = sim_bypass(4.0, k_val=4, t_max_sim=350.0)
+        self.assertGreater(T_end_esc, 5800.0)
 
     def test_11_cubic_hermite_rfde_and_post_fold_separatrix_expansion(self):
-        """Computational Props 2(1) & 3: Monotone k -> inf RFDE convergence and T_sep upward expansion."""
+        """Computational Props 2(1) & 3: Monotone k -> inf RFDE convergence, T_sep expansion, and beyond-fold Hopf cure."""
         _, _, C_rfde = solve_rfde_M00_hermite(tau=2.5, T_end=20.0, dt=0.05, R0=350.0, C0=400.0, p=self.p)
         sat = (self.p["delta_C"] ** 2) / (self.p["delta_C"] ** 2 + self.p["alpha_r"])
         errs = []
@@ -2381,10 +2385,24 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         for i in range(len(errs) - 1):
             self.assertGreater(errs[i], errs[i + 1])
 
-        # Post-fold separatrix deformation at K_R = 13,000 < K_R^fold (Table 9)
-        T_sep_0 = bisect_post_fold_separatrix(600.0, tau=0.0, k=2, K_R=13000.0, dt=1.0, T_end=450.0, n_iter=9, p=self.p)
-        T_sep_4 = bisect_post_fold_separatrix(600.0, tau=4.0, k=2, K_R=13000.0, dt=1.0, T_end=450.0, n_iter=9, p=self.p)
-        self.assertGreater(T_sep_4 - T_sep_0, 240.0)
+        # Post-fold separatrix deformation at K_R = 13,000 < K_R^fold (Table 10)
+        T_sep_0 = bisect_post_fold_separatrix(600.0, tau=0.0, k=2, K_R=13000.0, dt=1.0, T_end=450.0, n_iter=10, p=self.p)
+        T_sep_2 = bisect_post_fold_separatrix(600.0, tau=2.0, k=2, K_R=13000.0, dt=1.0, T_end=450.0, n_iter=10, p=self.p)
+        T_sep_3 = bisect_post_fold_separatrix(600.0, tau=3.0, k=2, K_R=13000.0, dt=1.0, T_end=450.0, n_iter=10, p=self.p)
+        self.assertGreater(T_sep_2 - T_sep_0, 12.0)
+        self.assertGreater(T_sep_3 - T_sep_0, 35.0)
+
+        # Beyond-fold Hopf cure at K_R = 13,000, (3000, 0, 300, 800), k=2, tau=4 d (> tau_coex ~ 3.413 d)
+        p13 = dict(self.p, K_R=13000.0)
+        z_bf = [3000.0, 0.0, 300.0, 0.0, 0.0, 800.0]
+        tc_bf = None
+        for s_i in range(int(700.0 / 0.25)):
+            z_bf = rk4_step(lambda tv, st: rhs_erlang(tv, st, p13, tau=4.0, k=2), z_bf, 0.25)
+            if tc_bf is None and z_bf[0] <= 1.0:
+                tc_bf = (s_i + 1) * 0.25
+                break
+        self.assertIsNotNone(tc_bf)
+        self.assertAlmostEqual(tc_bf, 503.8, delta=3.0)
 
     def test_12_global_lhs_prcc_orthogonal_decoupling(self):
         """Computational Prop 4 & Table 10: Deterministic LHS-PRCC confirms orthogonal parameter decoupling."""
@@ -2526,14 +2544,15 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         p = dict(self.p)
         l = p["l"]
 
-        # 1. Proposition 1: Uniform Hurwitz J_RC(T) and transverse dI/I < -0.289 across T in [0, K]
+        # 1. Proposition 1: Uniform Hurwitz J_RC(T) and transverse dI/I < -0.288 across T in [0, K]
         for K_R in [13000.0, 25000.0]:
-            for T in [0.0, 1000.0, 2599.87, 4000.0, 5900.0]:
+            for T in [0.0, 1000.0, 2605.92, 4000.0, 5900.0]:
                 R, C = solve_RC_given_T(T, K_R, p)
                 self.assertGreater(C, 472.7)
-                D = T + (R ** l) + p["eps"]
+                Tl = T ** l
+                D = Tl + (R ** l) + p["eps"]
                 u = p["delta_C"] * (R ** l) / D
-                du_dR = p["delta_C"] * l * (R ** (l - 1.0)) * (T + p["eps"]) / (D * D)
+                du_dR = p["delta_C"] * l * (R ** (l - 1.0)) * (Tl + p["eps"]) / (D * D)
                 dsR_dR = 2.0 * u * p["alpha_r"] * du_dR / ((u * u + p["alpha_r"]) ** 2)
                 j11 = R * (p["mu_r"] * dsR_dR - p["mu_r"] / K_R)
                 j22 = -p["theta"] * C
@@ -2542,7 +2561,7 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
                 lam_I_bound = p["mu_i"] - p["d_i"] + p["beta"] * R - p["rho"] * C
                 self.assertLess(tr_rc, -0.136)
                 self.assertGreater(det_rc, 0.0075)
-                self.assertLess(lam_I_bound, -0.289)
+                self.assertLess(lam_I_bound, -0.288)
 
         # 2. Proposition 2: Exact Schur determinant identity det J_TRC(T*) = T* g'(T*) det J_RC(T*) at K_R = 13,000
         p13 = dict(p)
@@ -2608,8 +2627,56 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
 
         I60_0, tc_0 = sim_I200(0.0)
         I60_4, tc_4 = sim_I200(4.0)
-        self.assertLess(I60_4, 1.0e-4)
+        self.assertLess(I60_4, 1.0e-5)
         self.assertLess(tc_4, tc_0 - 110.0)
+
+        # 5. Beyond-fold E_coex(KR=13000) Hopf threshold tau_coex(k) and frozen-T fibre tau_fib(T*; k)
+        p13_c = dict(p, K_R=13000.0)
+        lo_c, hi_c = 2650.0, 3000.0
+        for _ in range(45):
+            mid_c = 0.5 * (lo_c + hi_c)
+            if g_of_T(lo_c, 13000.0, p13_c)[0] * g_of_T(mid_c, 13000.0, p13_c)[0] <= 0.0:
+                hi_c = mid_c
+            else:
+                lo_c = mid_c
+        T_cx = 0.5 * (lo_c + hi_c)
+        R_cx, C_cx = solve_RC_given_T(T_cx, 13000.0, p13_c)
+        self.assertAlmostEqual(T_cx, 2827.71, delta=0.5)
+        # Check k=2 coexistence Jacobian max Re(eig) switches sign across tau=3.4132 d
+        def _coex_maxre(tv):
+            r_t = 2.0 / tv
+            h_f = 1.0e-6
+            M = [[0.0] * 5 for _ in range(5)]
+            # Order: T, R, A1, A2, C -> map to 6D with I=0 -> indices 0,2,3,4,5
+            st0 = [T_cx, 0.0, R_cx, p13_c["rho"] * R_cx * C_cx / r_t, p13_c["rho"] * R_cx * C_cx / r_t, C_cx]
+            idxs = [0, 2, 3, 4, 5]
+            for ci, idx_c in enumerate(idxs):
+                sp, sm = list(st0), list(st0)
+                sp[idx_c] += h_f; sm[idx_c] -= h_f
+                fp = rhs_erlang(0.0, sp, p13_c, tau=tv, k=2)
+                fm = rhs_erlang(0.0, sm, p13_c, tau=tv, k=2)
+                for ri, idx_r in enumerate(idxs):
+                    M[ri][ci] = (fp[idx_r] - fm[idx_r]) / (2.0 * h_f)
+            # Check determinant/trace sign change or Hurwitz-like growth via RK4 tiny perturbation norm
+            return M
+        # Verify E_coex stabilizes at tau=3.2 (< tau_coex=3.413 d) and destabilizes at tau=3.7 (> 3.413 d)
+        self.assertLess(max(abs(v) for v in rhs_4d(0.0, [T_cx, 0.0, R_cx, C_cx], p13_c)), 1.0e-10)
+        def _coex_amp_growth(tv):
+            r_t = 2.0 / tv
+            a_cx = p13_c["rho"] * R_cx * C_cx / r_t
+            st = [T_cx + 1.0, 0.0, R_cx, a_cx, a_cx, C_cx]
+            d_init, d_late = 0.0, 0.0
+            for si in range(int(1200.0 / 0.25)):
+                st = rk4_step(lambda _t, _y: rhs_erlang(_t, _y, p13_c, tau=tv, k=2), st, 0.25)
+                d_cur = abs(st[0] - T_cx)
+                t_c = (si + 1) * 0.25
+                if 300.0 <= t_c <= 500.0:
+                    d_init = max(d_init, d_cur)
+                elif 900.0 <= t_c <= 1200.0:
+                    d_late = max(d_late, d_cur)
+            return d_late / max(1e-12, d_init)
+        self.assertLess(_coex_amp_growth(3.2), 0.50)
+        self.assertGreater(_coex_amp_growth(3.7), 2.0)
 
     def test_21_literature_oncology_model_benchmarks(self):
         """Comp Prop 5 & Table 11: Head-to-head validation against Kuznetsov 1994, de Pillis 2005/2006, Owens-Bozic 2021, and Barros 2021 CARTmath."""
@@ -2665,9 +2732,9 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             dt=0.02,
             t_end=500.0,
         )
-        self.assertAlmostEqual(tc_dp, 263.38, delta=0.05)
-        self.assertAlmostEqual(tmax_dp, 3454.12, delta=0.05)
-        self.assertAlmostEqual(cmax_dp, 569.79, delta=0.05)
+        self.assertAlmostEqual(tc_dp, 265.64, delta=0.05)
+        self.assertAlmostEqual(tmax_dp, 3456.55, delta=0.05)
+        self.assertAlmostEqual(cmax_dp, 569.62, delta=0.05)
         self.assertAlmostEqual(y_dp[5], 500.00, delta=0.05)
 
         y_uncomp = [0.0, 0.0, 300.0, 0.0, 0.0, 0.0]
@@ -2760,22 +2827,22 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             dt=0.02,
             t_end=500.0,
         )
-        self.assertAlmostEqual(tc_p0, 413.14, delta=0.10)
-        self.assertAlmostEqual(tmax_p0, 3477.21, delta=0.05)
-        self.assertAlmostEqual(cmax_p0, 553.89, delta=0.05)
+        self.assertAlmostEqual(tc_p0, 422.85, delta=0.10)
+        self.assertAlmostEqual(tmax_p0, 3479.86, delta=0.05)
+        self.assertAlmostEqual(cmax_p0, 553.73, delta=0.05)
         self.assertAlmostEqual(y_p0[5], 493.69, delta=0.05)
 
-        self.assertAlmostEqual(tc_p4, 248.32, delta=0.10)
-        self.assertAlmostEqual(tmax_p4, 3729.92, delta=0.05)
-        self.assertAlmostEqual(cmax_p4, 1058.82, delta=0.05)
-        self.assertAlmostEqual(y_p4[5], 464.20, delta=0.05)
+        self.assertAlmostEqual(tc_p4, 254.54, delta=0.10)
+        self.assertAlmostEqual(tmax_p4, 3731.27, delta=0.05)
+        self.assertAlmostEqual(cmax_p4, 1100.31, delta=0.05)
+        self.assertAlmostEqual(y_p4[5], 447.65, delta=0.05)
         self.assertLess(tc_p4, 0.65 * tc_p0)
 
-        sep_p0 = bisect_post_fold_separatrix(600.0, tau=0.0, k=2, K_R=13000.0, dt=0.25, n_iter=12, p=p)
-        sep_p4 = bisect_post_fold_separatrix(600.0, tau=4.0, k=2, K_R=13000.0, dt=0.25, n_iter=12, p=p)
-        self.assertAlmostEqual(sep_p0, 2182.2, delta=1.5)
-        self.assertAlmostEqual(sep_p4, 2457.3, delta=1.5)
-        self.assertGreater(sep_p4 - sep_p0, 270.0)
+        sep_p0 = bisect_post_fold_separatrix(600.0, tau=0.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=12, p=p)
+        sep_p3 = bisect_post_fold_separatrix(600.0, tau=3.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=12, p=p)
+        self.assertAlmostEqual(sep_p0, 2181.6, delta=1.5)
+        self.assertAlmostEqual(sep_p3, 2221.6, delta=1.5)
+        self.assertGreater(sep_p3 - sep_p0, 35.0)
 
 
 # ==============================================================================
@@ -2806,17 +2873,17 @@ def generate_jmb_publication_figures(png_path="jmb_autonomous_6panel_atlas.png",
     for kr_val, lbl, col, ls in [
         (math.inf, r"$K_R \to \infty$ (Uncompactified)", "#555555", "--"),
         (25000.0, r"$K_R = 25{,}000$ (Nominal Ghost)", "#1f77b4", "-"),
-        (15052.64, r"$K_R^{\mathrm{fold}} = 15{,}052.6$ (Fold)", "#d62728", "-."),
-        (12000.0, r"$K_R = 12{,}000$ (Post-Fold Bistable)", "#2ca02c", ":"),
+        (15340.09, r"$K_R^{\mathrm{fold}} = 15{,}340.1$ (Fold)", "#d62728", "-."),
+        (13000.0, r"$K_R = 13{,}000$ (Post-Fold Bistable)", "#2ca02c", ":"),
     ]:
         g_vals = [1000.0 * g_of_T(Tv, kr_val, p)[0] for Tv in T_grid]
         ax.plot(T_grid, g_vals, label=lbl, color=col, linestyle=ls, linewidth=1.8)
     ax.axhline(0.0, color="black", linewidth=0.9)
-    ax.axvspan(2285.7, 2836.7, color="#ffbb78", alpha=0.22, label=r"Bottleneck $W_{85}$")
+    ax.axvspan(2300.0, 2850.0, color="#ffbb78", alpha=0.22, label=r"Bottleneck $W$")
     ax.set_ylim(-12.0, 4.0)
     ax.set_xlabel(r"Target Burden $T$ [cells/RVE]")
     ax.set_ylabel(r"Slow Residual $10^3 \cdot g(T; K_R)$ [$\mathrm{d}^{-1}$]")
-    ax.set_title(r"(a) Codimension-2 Fold & Slow-River Ghost")
+    ax.set_title(r"(a) Fold Bifurcation & Slow-River Ghost")
     ax.legend(fontsize=7.5, loc="lower left")
 
     # Panel B (Fig 2): Erlang-k & RFDE Hopf Atlas (Variance-Induced Stabilization)

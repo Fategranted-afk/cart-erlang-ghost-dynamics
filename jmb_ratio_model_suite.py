@@ -10,6 +10,7 @@ Generates:
 ================================================================================
 """
 
+import base64
 import cmath
 import json
 import math
@@ -19,14 +20,15 @@ import sys
 import time
 
 import matplotlib
-matplotlib.use("Agg")
+if ("ipykernel" not in sys.modules) and ("google.colab" not in sys.modules):
+    matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq, minimize_scalar
 from scipy.stats import t as student_t
 
-REPO_DIR = pathlib.Path(__file__).resolve().parent
+REPO_DIR = pathlib.Path(__file__).resolve().parent if "__file__" in globals() else pathlib.Path(".")
 FIGS_DIR = REPO_DIR / "figures"
 DATA_DIR = REPO_DIR / "data"
 OUT_JSON = DATA_DIR / "jmb_ratio_results.json"
@@ -1204,6 +1206,17 @@ def main():
     def save_fig(fig, num):
         pdf_p = FIGS_DIR / f"Fig{num}.pdf"
         fig.savefig(pdf_p, bbox_inches="tight", dpi=300)
+        if ("ipykernel" in sys.modules) or ("google.colab" in sys.modules):
+            png_p = FIGS_DIR / f"Fig{num}.png"
+            fig.savefig(png_p, bbox_inches="tight", dpi=220)
+            plt.show()
+            try:
+                from IPython.display import HTML, Image, display
+                display(Image(filename=str(png_p)))
+                b64 = base64.b64encode(png_p.read_bytes()).decode("ascii")
+                display(HTML(f'<img src="data:image/png;base64,{b64}" style="max-width:100%;"/>'))
+            except Exception:
+                pass
         plt.close(fig)
         print(f"Saved {pdf_p}")
 

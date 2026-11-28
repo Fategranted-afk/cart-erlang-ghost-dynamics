@@ -12,8 +12,13 @@ Exact 1-to-1 Correspondence:
   as the exact singular limit (tau -> 0+, K_R -> inf, theta_I -> 0).
 - Stage 1: 21/21 Pure-Python Non-Tautological Unit Tests (Theorems 1-7, V1-V7, Props 1-3, Comp Props 1 & 5).
 - Stage 2: Live Console Reproduction of Manuscript Tables 3, 4, 5, 6 (Pre-Existing Model Validation), 7, 8A, 8B, 9, 10, 11.
-- Stage 3: High-DPI Springer JMB Publication Figures 1-6 + 4-Panel Deep-Dive
-           Phase-Space & GPU/Vectorized 2D Regime Heatmap (Triple Inline Display).
+- Stage 3: Dedicated Paper 1 Springer JMB Publication Figures (Triple Inline Display):
+           * Fig 1   : Model Computation & Verification at Equilibrium (2x2)
+           * Fig 2A  : 1D Single-Parameter Perturbation Sweeps (4x4, all 16 params)
+           * Fig 2B  : 2D Pairwise Combinatorial Perturbation Atlas (28-graph matrix)
+           * Fig 2C  : Local State-Space Perturbations Around Critical Equilibria (1x3)
+           * Fig 3   : 3D & 2D Separatrix Manifold Atlas & Folklore Foliation Sheets (2x2)
+           * Fig 4   : Delay, Support-Fold, Hopf Bifurcation & PRCC Atlas (2x3)
 - Stage 4: Interactive Colab `ipywidgets` Playground with 5 Dynamical Presets.
 ================================================================================
 """
@@ -3134,33 +3139,957 @@ def _display_inline_colab(png_path):
         pass
 
 
-def generate_jmb_publication_atlases(prcc_cached=None):
-    """Generates both the 6-Panel JMB Manuscript Figure Suite (Figs 1-6) and 4-Panel Deep-Dive Atlas."""
+def _save_and_show_atlas(fig, png_path, pdf_path=None):
     import matplotlib.pyplot as plt
+    fig.savefig(png_path, dpi=200, bbox_inches="tight")
+    if pdf_path:
+        fig.savefig(pdf_path, bbox_inches="tight")
+    plt.show()
+    _display_inline_colab(png_path)
+    plt.close(fig)
 
-    plt.rcParams.update({
-        "font.family": "serif",
-        "font.size": 9.5,
-        "axes.titlesize": 10.5,
-        "axes.labelsize": 9.5,
-        "figure.facecolor": "white",
-        "axes.facecolor": "white",
-        "axes.grid": True,
-        "grid.alpha": 0.25,
-    })
 
-    p = dict(P_NOM_JMB)
+def _batched_rk4_erlang(T0, I0, R0, C0, p_dict, tau=2.5, k=2, T_end=360.0, dt=0.4, clear_thresh=1.0, tail_window=30.0):
+    """
+    High-speed batched RK4 integrator for the compactified 4D / Erlang-k CAR-T ODE.
+    Automatically dispatches: PyTorch CUDA -> NumPy vectorized CPU -> Pure Python.
+    Inputs T0, I0, R0, C0 and any entry in p_dict may be scalar floats or 1D/ND lists/arrays
+    broadcastable to shape (B,). Returns terminal T_end_val, t_clear, and T_tail_max as flat/ND arrays.
+    """
+    tau_val = float(tau)
+    k_val = int(k) if tau_val > 1.0e-9 else 0
 
-    # --------------------------------------------------------------------------
-    # ATLAS 1: JMB MANUSCRIPT FIGURES 1-6 (6-PANEL MASTER SUITE)
-    # --------------------------------------------------------------------------
-    fig1, axes = plt.subplots(2, 3, figsize=(17.2, 10.2), dpi=200)
+    try:
+        import numpy as np
+        try:
+            import torch
+            has_torch_cuda = torch.cuda.is_available()
+        except Exception:
+            has_torch_cuda = False
 
-    # Fig 1: Slow-River Residual g(T; K_R) & Support Fold
+        # Determine broadcast shape via NumPy
+        T_arr = np.asarray(T0, dtype=np.float64)
+        I_arr = np.asarray(I0, dtype=np.float64)
+        R_arr = np.asarray(R0, dtype=np.float64)
+        C_arr = np.asarray(C0, dtype=np.float64)
+        b_list = [T_arr, I_arr, R_arr, C_arr]
+        p_keys = [
+            "mu_t", "K", "s", "l", "eps", "delta_I", "mu_i", "alpha_i", "d_i",
+            "mu_r", "alpha_r", "d_r", "beta", "delta_C", "rho", "omega", "d_c",
+            "theta", "K_R", "theta_I", "d_a",
+        ]
+        p_np = {kp: np.asarray(p_dict[kp], dtype=np.float64) for kp in p_keys}
+        b_list.extend(p_np.values())
+        shape = np.broadcast_shapes(*(a.shape for a in b_list))
+        if shape == ():
+            shape = (1,)
+
+        if has_torch_cuda:
+            import torch
+            dev = torch.device("cuda")
+            T = torch.as_tensor(np.broadcast_to(T_arr, shape).copy(), dtype=torch.float64, device=dev)
+            I = torch.as_tensor(np.broadcast_to(I_arr, shape).copy(), dtype=torch.float64, device=dev)
+            R = torch.as_tensor(np.broadcast_to(R_arr, shape).copy(), dtype=torch.float64, device=dev)
+            C = torch.as_tensor(np.broadcast_to(C_arr, shape).copy(), dtype=torch.float64, device=dev)
+            A = [torch.zeros(shape, dtype=torch.float64, device=dev) for _ in range(k_val)]
+            P = {kp: torch.as_tensor(np.broadcast_to(v, shape).copy(), dtype=torch.float64, device=dev) for kp, v in p_np.items()}
+            t_clr = torch.full(shape, T_end, dtype=torch.float64, device=dev)
+            T_tail = torch.zeros(shape, dtype=torch.float64, device=dev)
+            done = torch.zeros(shape, dtype=torch.bool, device=dev)
+            r_tau = (float(k_val) / tau_val) if k_val > 0 else 0.0
+            n_steps = int(round(T_end / dt))
+            tail_start = max(0, n_steps - int(round(tail_window / dt)))
+
+            def rhs_t(Tv, Iv, Rv, Av, Cv):
+                Tc = torch.clamp(Tv, min=0.0)
+                Ic = torch.clamp(Iv, min=0.0)
+                Rc = torch.clamp(Rv, min=0.0)
+                Cc = torch.clamp(Cv, min=0.0)
+                lp = P["l"]
+                eps = P["eps"]
+                Tl = Tc ** lp
+                Il = Ic ** lp
+                Rl = Rc ** lp
+                Cl = Cc ** lp
+                pI = P["delta_I"] * Il / (P["s"] * Tl + Il + eps)
+                pC = P["delta_C"] * Cl / (P["s"] * Tl + Cl + eps)
+                pIT2 = (P["delta_I"] * Il / (Tl + Il + eps)) ** 2
+                pRT2 = (P["delta_C"] * Rl / (Tl + Rl + eps)) ** 2
+                dT = P["mu_t"] * Tc * (1.0 - (Tc + Ic + Rc) / P["K"]) - (pI + pC) * Tc
+                dI = P["mu_i"] * (pIT2 / (pIT2 + P["alpha_i"])) * Ic - P["theta_I"] * Ic * Ic + P["beta"] * Rc * Ic - P["rho"] * Cc * Ic - P["d_i"] * Ic
+                dR = P["mu_r"] * (pRT2 / (pRT2 + P["alpha_r"])) * Rc - (P["mu_r"] / P["K_R"]) * Rc * Rc - P["beta"] * Ic * Rc - P["rho"] * Cc * Rc - P["d_r"] * Rc
+                stim = P["rho"] * (Ic + Rc) * Cc
+                if k_val == 0:
+                    dA = []
+                    influx = stim
+                else:
+                    dA = [stim - (r_tau + P["d_a"]) * torch.clamp(Av[0], min=0.0)]
+                    for j in range(1, k_val):
+                        dA.append(r_tau * torch.clamp(Av[j - 1], min=0.0) - (r_tau + P["d_a"]) * torch.clamp(Av[j], min=0.0))
+                    influx = r_tau * torch.clamp(Av[-1], min=0.0)
+                dC = influx - P["omega"] * Tc * Cc - P["d_c"] * Cc - P["theta"] * Cc * Cc
+                return dT, dI, dR, dA, dC
+
+            for si in range(n_steps):
+                k1 = rhs_t(T, I, R, A, C)
+                k2 = rhs_t(T + 0.5*dt*k1[0], I + 0.5*dt*k1[1], R + 0.5*dt*k1[2], [A[j] + 0.5*dt*k1[3][j] for j in range(k_val)], C + 0.5*dt*k1[4])
+                k3 = rhs_t(T + 0.5*dt*k2[0], I + 0.5*dt*k2[1], R + 0.5*dt*k2[2], [A[j] + 0.5*dt*k2[3][j] for j in range(k_val)], C + 0.5*dt*k2[4])
+                k4 = rhs_t(T + dt*k3[0], I + dt*k3[1], R + dt*k3[2], [A[j] + dt*k3[3][j] for j in range(k_val)], C + dt*k3[4])
+                T = torch.clamp(T + (dt / 6.0) * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]), min=0.0)
+                I = torch.clamp(I + (dt / 6.0) * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]), min=0.0)
+                R = torch.clamp(R + (dt / 6.0) * (k1[2] + 2*k2[2] + 2*k3[2] + k4[2]), min=0.0)
+                for j in range(k_val):
+                    A[j] = torch.clamp(A[j] + (dt / 6.0) * (k1[3][j] + 2*k2[3][j] + 2*k3[3][j] + k4[3][j]), min=0.0)
+                C = torch.clamp(C + (dt / 6.0) * (k1[4] + 2*k2[4] + 2*k3[4] + k4[4]), min=0.0)
+                nc = (~done) & (T <= clear_thresh)
+                t_clr = torch.where(nc, torch.full_like(t_clr, (si + 1) * dt), t_clr)
+                done = done | nc
+                if si >= tail_start:
+                    T_tail = torch.maximum(T_tail, T)
+            return T.cpu().numpy(), t_clr.cpu().numpy(), T_tail.cpu().numpy()
+
+        # Vectorized NumPy CPU backend
+        T = np.broadcast_to(T_arr, shape).copy()
+        I = np.broadcast_to(I_arr, shape).copy()
+        R = np.broadcast_to(R_arr, shape).copy()
+        C = np.broadcast_to(C_arr, shape).copy()
+        A = [np.zeros(shape, dtype=np.float64) for _ in range(k_val)]
+        P = {kp: np.broadcast_to(v, shape) for kp, v in p_np.items()}
+        t_clr = np.full(shape, T_end, dtype=np.float64)
+        T_tail = np.zeros(shape, dtype=np.float64)
+        done = np.zeros(shape, dtype=bool)
+        r_tau = (float(k_val) / tau_val) if k_val > 0 else 0.0
+        n_steps = int(round(T_end / dt))
+        tail_start = max(0, n_steps - int(round(tail_window / dt)))
+
+        def rhs_np(Tv, Iv, Rv, Av, Cv):
+            Tc = np.maximum(Tv, 0.0)
+            Ic = np.maximum(Iv, 0.0)
+            Rc = np.maximum(Rv, 0.0)
+            Cc = np.maximum(Cv, 0.0)
+            lp = P["l"]
+            eps = P["eps"]
+            Tl = Tc ** lp
+            Il = Ic ** lp
+            Rl = Rc ** lp
+            Cl = Cc ** lp
+            pI = P["delta_I"] * Il / (P["s"] * Tl + Il + eps)
+            pC = P["delta_C"] * Cl / (P["s"] * Tl + Cl + eps)
+            pIT2 = (P["delta_I"] * Il / (Tl + Il + eps)) ** 2
+            pRT2 = (P["delta_C"] * Rl / (Tl + Rl + eps)) ** 2
+            dT = P["mu_t"] * Tc * (1.0 - (Tc + Ic + Rc) / P["K"]) - (pI + pC) * Tc
+            dI = P["mu_i"] * (pIT2 / (pIT2 + P["alpha_i"])) * Ic - P["theta_I"] * Ic * Ic + P["beta"] * Rc * Ic - P["rho"] * Cc * Ic - P["d_i"] * Ic
+            dR = P["mu_r"] * (pRT2 / (pRT2 + P["alpha_r"])) * Rc - (P["mu_r"] / P["K_R"]) * Rc * Rc - P["beta"] * Ic * Rc - P["rho"] * Cc * Rc - P["d_r"] * Rc
+            stim = P["rho"] * (Ic + Rc) * Cc
+            if k_val == 0:
+                dA = []
+                influx = stim
+            else:
+                dA = [stim - (r_tau + P["d_a"]) * np.maximum(Av[0], 0.0)]
+                for j in range(1, k_val):
+                    dA.append(r_tau * np.maximum(Av[j - 1], 0.0) - (r_tau + P["d_a"]) * np.maximum(Av[j], 0.0))
+                influx = r_tau * np.maximum(Av[-1], 0.0)
+            dC = influx - P["omega"] * Tc * Cc - P["d_c"] * Cc - P["theta"] * Cc * Cc
+            return dT, dI, dR, dA, dC
+
+        for si in range(n_steps):
+            k1 = rhs_np(T, I, R, A, C)
+            k2 = rhs_np(T + 0.5*dt*k1[0], I + 0.5*dt*k1[1], R + 0.5*dt*k1[2], [A[j] + 0.5*dt*k1[3][j] for j in range(k_val)], C + 0.5*dt*k1[4])
+            k3 = rhs_np(T + 0.5*dt*k2[0], I + 0.5*dt*k2[1], R + 0.5*dt*k2[2], [A[j] + 0.5*dt*k2[3][j] for j in range(k_val)], C + 0.5*dt*k2[4])
+            k4 = rhs_np(T + dt*k3[0], I + dt*k3[1], R + dt*k3[2], [A[j] + dt*k3[3][j] for j in range(k_val)], C + dt*k3[4])
+            T = np.maximum(T + (dt / 6.0) * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]), 0.0)
+            I = np.maximum(I + (dt / 6.0) * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]), 0.0)
+            R = np.maximum(R + (dt / 6.0) * (k1[2] + 2*k2[2] + 2*k3[2] + k4[2]), 0.0)
+            for j in range(k_val):
+                A[j] = np.maximum(A[j] + (dt / 6.0) * (k1[3][j] + 2*k2[3][j] + 2*k3[3][j] + k4[3][j]), 0.0)
+            C = np.maximum(C + (dt / 6.0) * (k1[4] + 2*k2[4] + 2*k3[4] + k4[4]), 0.0)
+            nc = (~done) & (T <= clear_thresh)
+            if np.any(nc):
+                t_clr[nc] = (si + 1) * dt
+                done |= nc
+            if si >= tail_start:
+                T_tail = np.maximum(T_tail, T)
+        return T, t_clr, T_tail
+
+    except ImportError:
+        # Pure-Python scalar/list fallback
+        n_b = len(T0) if isinstance(T0, (list, tuple)) else 1
+        out_T, out_tc, out_tail = [], [], []
+        n_steps = int(round(T_end / dt))
+        tail_start = max(0, n_steps - int(round(tail_window / dt)))
+        for idx in range(n_b):
+            ps = {kp: (v[idx] if isinstance(v, (list, tuple)) else v) for kp, v in p_dict.items()}
+            z = [
+                float(T0[idx] if isinstance(T0, (list, tuple)) else T0),
+                float(I0[idx] if isinstance(I0, (list, tuple)) else I0),
+                float(R0[idx] if isinstance(R0, (list, tuple)) else R0),
+            ] + ([0.0] * k_val) + [float(C0[idx] if isinstance(C0, (list, tuple)) else C0)]
+            tc_v, t_mx = T_end, 0.0
+            for si in range(n_steps):
+                z = rk4_step(lambda tv, st: rhs_erlang(tv, st, ps, tau=tau_val, k=max(1, k_val) if k_val > 0 else 2) if k_val > 0 else rhs_4d(tv, st, ps), z, dt)
+                if z[0] <= clear_thresh and tc_v == T_end:
+                    tc_v = (si + 1) * dt
+                if si >= tail_start and z[0] > t_mx:
+                    t_mx = z[0]
+            out_T.append(z[0])
+            out_tc.append(tc_v)
+            out_tail.append(t_mx)
+        return out_T, out_tc, out_tail
+
+
+def _jacobian_fd_4d(x, p, h=1.0e-6):
+    """Central finite-difference 4x4 Jacobian DF(x) of the autonomous 4D system."""
+    J = [[0.0] * 4 for _ in range(4)]
+    for j in range(4):
+        xp = list(x)
+        xm = list(x)
+        # Forward/central safe step respecting non-negative orthant at boundaries
+        if x[j] >= h:
+            xp[j] += h
+            xm[j] -= h
+            fp = rhs_4d(0.0, xp, p)
+            fm = rhs_4d(0.0, xm, p)
+            for i in range(4):
+                J[i][j] = (fp[i] - fm[i]) / (2.0 * h)
+        else:
+            xp[j] += h
+            fp = rhs_4d(0.0, xp, p)
+            f0 = rhs_4d(0.0, x, p)
+            for i in range(4):
+                J[i][j] = (fp[i] - f0[i]) / h
+    return J
+
+
+def _jacobian_analytical_4d(x, p):
+    """Closed-form analytical 4x4 Jacobian DF(x) of Eq. (2.1)/(2.2) at tau = 0."""
+    T = max(0.0, float(x[0]))
+    I = max(0.0, float(x[1]))
+    R = max(0.0, float(x[2]))
+    C = max(0.0, float(x[3]))
+    l, s, eps = p["l"], p["s"], p["eps"]
+    K, K_R = p["K"], p["K_R"]
+    inv_KR = 0.0 if math.isinf(K_R) else (p["mu_r"] / K_R)
+
+    Tl = T ** l if T > 0.0 else 0.0
+    Il = I ** l if I > 0.0 else 0.0
+    Rl = R ** l if R > 0.0 else 0.0
+    Cl = C ** l if C > 0.0 else 0.0
+    dTl = l * (T ** (l - 1.0)) if T > 1e-14 else 0.0
+    dIl = l * (I ** (l - 1.0)) if I > 1e-14 else 0.0
+    dRl = l * (R ** (l - 1.0)) if R > 1e-14 else 0.0
+    dCl = l * (C ** (l - 1.0)) if C > 1e-14 else 0.0
+
+    den_I = s * Tl + Il + eps
+    pI = p["delta_I"] * Il / den_I
+    dpI_dT = -p["delta_I"] * Il * s * dTl / (den_I ** 2)
+    dpI_dI = p["delta_I"] * (s * Tl + eps) * dIl / (den_I ** 2)
+
+    den_C = s * Tl + Cl + eps
+    pC = p["delta_C"] * Cl / den_C
+    dpC_dT = -p["delta_C"] * Cl * s * dTl / (den_C ** 2)
+    dpC_dC = p["delta_C"] * (s * Tl + eps) * dCl / (den_C ** 2)
+
+    den_IT2 = Tl + Il + eps
+    gIT = p["delta_I"] * Il / den_IT2
+    dgIT_dT = -p["delta_I"] * Il * dTl / (den_IT2 ** 2)
+    dgIT_dI = p["delta_I"] * (Tl + eps) * dIl / (den_IT2 ** 2)
+    hI_den = gIT ** 2 + p["alpha_i"]
+    hI = (gIT ** 2) / hI_den
+    dhI_dT = (2.0 * p["alpha_i"] * gIT / (hI_den ** 2)) * dgIT_dT
+    dhI_dI = (2.0 * p["alpha_i"] * gIT / (hI_den ** 2)) * dgIT_dI
+
+    den_RT2 = Tl + Rl + eps
+    gRT = p["delta_C"] * Rl / den_RT2
+    dgRT_dT = -p["delta_C"] * Rl * dTl / (den_RT2 ** 2)
+    dgRT_dR = p["delta_C"] * (Tl + eps) * dRl / (den_RT2 ** 2)
+    hR_den = gRT ** 2 + p["alpha_r"]
+    hR = (gRT ** 2) / hR_den
+    dhR_dT = (2.0 * p["alpha_r"] * gRT / (hR_den ** 2)) * dgRT_dT
+    dhR_dR = (2.0 * p["alpha_r"] * gRT / (hR_den ** 2)) * dgRT_dR
+
+    return [
+        [
+            p["mu_t"] * (1.0 - (2.0 * T + I + R) / K) - (pI + pC) - T * (dpI_dT + dpC_dT),
+            -p["mu_t"] * T / K - T * dpI_dI,
+            -p["mu_t"] * T / K,
+            -T * dpC_dC,
+        ],
+        [
+            p["mu_i"] * I * dhI_dT,
+            p["mu_i"] * (hI + I * dhI_dI) - 2.0 * p["theta_I"] * I + p["beta"] * R - p["rho"] * C - p["d_i"],
+            p["beta"] * I,
+            -p["rho"] * I,
+        ],
+        [
+            p["mu_r"] * R * dhR_dT,
+            -p["beta"] * R,
+            p["mu_r"] * (hR + R * dhR_dR) - 2.0 * inv_KR * R - p["beta"] * I - p["rho"] * C - p["d_r"],
+            -p["rho"] * R,
+        ],
+        [
+            -p["omega"] * C,
+            p["rho"] * C,
+            p["rho"] * C,
+            p["rho"] * (I + R) - p["omega"] * T - p["d_c"] - 2.0 * p["theta"] * C,
+        ],
+    ]
+
+
+def _newton_refine_4d(x_init, p, max_iter=12):
+    """Damped Newton-Raphson solver returning refined equilibrium and ||F||_inf residual history."""
+    x = [max(0.0, float(v)) for v in x_init]
+    hist = []
+    for _ in range(max_iter):
+        f = rhs_4d(0.0, x, p)
+        res = max(abs(fi) for fi in f)
+        hist.append(res)
+        if res < 1.0e-14:
+            break
+        J = _jacobian_analytical_4d(x, p)
+        try:
+            dx = _solve_linear_real(J, [-fi for fi in f])
+        except Exception:
+            break
+        # Backtracking to stay in positive orthant
+        alpha = 1.0
+        for _ in range(8):
+            cand = [x[i] + alpha * dx[i] for i in range(4)]
+            if all(v >= 0.0 for v in cand):
+                f_cand = rhs_4d(0.0, cand, p)
+                if max(abs(fi) for fi in f_cand) <= 1.5 * res + 1e-14:
+                    x = cand
+                    break
+            alpha *= 0.5
+        else:
+            x = [max(0.0, x[i] + alpha * dx[i]) for i in range(4)]
+    hist.append(max(abs(fi) for fi in rhs_4d(0.0, x, p)))
+    return x, hist
+
+
+def _find_post_fold_equilibria_MI(K_R=13000.0, p=P_NOM_JMB):
+    """Finds both post-fold equilibria (E_sad^MI and E_coex^MI) on M_I = {I = 0} for K_R < K_R^fold."""
+    _, T_peak, _, _ = max_g_on_MI(K_R, p)
+    # Bracket saddle below T_peak and stable coexistence above T_peak
+    def bisect_root(lo, hi, inc=True):
+        flo = g_of_T(lo, K_R, p)[0]
+        fhi = g_of_T(hi, K_R, p)[0]
+        if flo * fhi > 0.0:
+            return None
+        for _ in range(52):
+            mid = 0.5 * (lo + hi)
+            fm = g_of_T(mid, K_R, p)[0]
+            if (fm < 0.0) == inc:
+                lo = mid
+            else:
+                hi = mid
+        Tr = 0.5 * (lo + hi)
+        Rr, Cr = solve_RC_given_T(Tr, K_R, p)
+        return [Tr, 0.0, Rr, Cr]
+
+    e_sad = bisect_root(1200.0, T_peak, inc=True)
+    e_coex = bisect_root(T_peak, 5200.0, inc=False)
+    return e_sad, e_coex
+
+
+def _render_fig1_equilibrium_computation(p):
+    """Dedicated Figure 1 (2x2): Model Computation & Verification at Equilibrium."""
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    fig, axes = plt.subplots(2, 2, figsize=(15.4, 10.6), dpi=200)
+    eqs_nom = compute_six_macroscopic_equilibria(p)
+    p_pf = dict(p)
+    p_pf["K_R"] = 13000.0
+    e_sad_pf, e_coex_pf = _find_post_fold_equilibria_MI(13000.0, p_pf)
+    # Uncompactified (K_R = inf) ghost point (||F||_2 = 5.92 cells/d)
+    p_inf = dict(p)
+    p_inf["K_R"] = math.inf
+    _, T_gh, R_gh, C_gh = max_g_on_MI(math.inf, p_inf)
+    x_ghost = [T_gh, 0.0, R_gh, C_gh]
+
+    # (a) ODE Stationarity Invariance Verification over t in [0, 300] days
     ax = axes[0, 0]
-    T_grid = [400.0 + 5000.0 * i / 170 for i in range(171)]
+    t_grid = [0.5 * i for i in range(601)]
+    e_ir_ref, _ = _newton_refine_4d(eqs_nom["E_IR"], p, max_iter=12)
+    e_cure_ref, _ = _newton_refine_4d(eqs_nom["E_cure"], p, max_iter=12)
+    e_coex_ref, _ = _newton_refine_4d(e_coex_pf, p_pf, max_iter=12)
+    e_sad_ref, _ = _newton_refine_4d(e_sad_pf, p_pf, max_iter=12)
+    cases = [
+        (r"$E_{\mathrm{esc}}^*=(5900, 0, 0, 0)$ (Nom.)", eqs_nom["E_esc"], p, 0.0, "#8c564b", "-", "o"),
+        (r"$E_{IR}^*=(0, 8854, 9604, 0)$ (Nom.)", e_ir_ref, p, 0.0, "#17becf", "--", "s"),
+        (r"$E_{\mathrm{cure}}^*$ ($\tau=2.5\;\mathrm{d}, k=2$)", e_cure_ref, p, 2.5, "#2ca02c", "-", "^"),
+        (r"$E_{\mathrm{coex}}^{\mathcal{M}_I}$ ($K_R=13\mathrm{k}$ Sink)", e_coex_ref, p_pf, 0.0, "#1f77b4", "-.", "D"),
+        (r"$E_{\mathrm{sad}}^{\mathcal{M}_I}$ ($K_R=13\mathrm{k}$ Saddle)", e_sad_ref, p_pf, 0.0, "#9467bd", ":", "*"),
+        (r"Uncomp. Ghost ($K_R=\infty, \|\mathbf{F}\|_2=5.92$)", x_ghost, p_inf, 0.0, "#d62728", "-", None),
+    ]
+    for lbl, x0, ps_c, tv, col, ls, mk in cases:
+        devs = [1.0e-15]
+        if tv > 0.0:
+            r_t = 2.0 / tv
+            a_st = ps_c["rho"] * (x0[1] + x0[2]) * x0[3] / r_t
+            z = [x0[0], x0[1], x0[2], a_st, a_st, x0[3]]
+            z0 = list(z)
+            for _ in range(600):
+                z = rk4_step(lambda t_v, st: rhs_erlang(t_v, st, ps_c, tau=tv, k=2), z, 0.5)
+                devs.append(max(1.0e-15, max(abs(z[m] - z0[m]) for m in range(6))))
+        else:
+            z = list(x0)
+            for _ in range(600):
+                z = rk4_step(lambda t_v, st: rhs_4d(t_v, st, ps_c), z, 0.5)
+                devs.append(max(1.0e-15, max(abs(z[m] - x0[m]) for m in range(4))))
+        ax.semilogy(t_grid, devs, label=lbl, color=col, linestyle=ls, linewidth=1.85,
+                    marker=mk, markevery=90, markersize=4.8 if mk != "*" else 6.5)
+    ax.axhline(1.0e-11, color="#555555", linestyle=":", linewidth=1.1, label=r"Stationarity Tolerance ($10^{-11}$)")
+    ax.set_ylim(2.0e-16, 1.0e4)
+    ax.set_xlabel(r"Integration Time $t$ [days]")
+    ax.set_ylabel(r"State Drift $\|\mathbf{z}(t) - \mathbf{z}^*\|_\infty$ [cells]")
+    ax.set_title(r"(a) Equilibrium Stationarity Test vs. Uncompactified Ghost Drift")
+    ax.legend(fontsize=7.3, loc="center right")
+
+    # (b) Newton-Raphson Quadratic Convergence & Analytical vs Central-FD Jacobian Audit
+    ax = axes[0, 1]
+    newton_cases = [
+        (r"$E_{IR}^*$ ($1.12\mathbf{x}^*$)", [0.0, eqs_nom["E_IR"][1] * 1.12, eqs_nom["E_IR"][2] * 0.88, 0.0], p, "#17becf", "o-"),
+        (r"$E_{\mathrm{cure}}^*$ ($1.15\mathbf{x}^*$)", [0.0, 0.0, eqs_nom["E_cure"][2] * 1.15, eqs_nom["E_cure"][3] * 0.85], p, "#2ca02c", "s-"),
+        (r"$E_{\mathrm{coex}}^{\mathcal{M}_I}$ ($+180$ cells)", [e_coex_pf[0] + 180.0, 0.0, e_coex_pf[2] * 1.08, e_coex_pf[3] * 0.92], p_pf, "#1f77b4", "^-"),
+        (r"$E_{\mathrm{sad}}^{\mathcal{M}_I}$ ($-140$ cells)", [e_sad_pf[0] - 140.0, 0.0, e_sad_pf[2] * 0.95, e_sad_pf[3] * 1.05], p_pf, "#9467bd", "D-"),
+    ]
+    for lbl, x_start, ps_c, col, fmt in newton_cases:
+        _, res_hist = _newton_refine_4d(x_start, ps_c, max_iter=9)
+        ax.semilogy(range(len(res_hist)), [max(1.0e-15, r) for r in res_hist], fmt, color=col, linewidth=1.9, markersize=5.0, label=lbl)
+    # Audit analytical vs central-FD Jacobian on interior positive states (away from C^{1,0.291} boundary planes)
+    max_jac_err = 0.0
+    for x_int, ps_int in [([1200.0, 350.0, 420.0, 500.0], p), ([2400.0, 180.0, 410.0, 485.0], p_pf)]:
+        Ja = _jacobian_analytical_4d(x_int, ps_int)
+        Jfd = _jacobian_fd_4d(x_int, ps_int, h=1.0e-6)
+        max_jac_err = max(max_jac_err, max(abs(Ja[i][j] - Jfd[i][j]) for i in range(4) for j in range(4)))
+    gh_res_nom = max(abs(v) for v in rhs_4d(0.0, [max_g_on_MI(25000.0, p)[1], 0.0, *solve_RC_given_T(max_g_on_MI(25000.0, p)[1], 25000.0, p)], p))
+    gh_res_inf = max(abs(v) for v in rhs_4d(0.0, x_ghost, p_inf))
+    ax.axhline(gh_res_inf, color="#d62728", linestyle="--", linewidth=1.7, label=rf"Uncomp. Ghost Floor ({gh_res_inf:.2f} cells/d)")
+    ax.axhline(gh_res_nom, color="#ff7f0e", linestyle="-.", linewidth=1.7, label=rf"Nom. Ghost Floor ({gh_res_nom:.2f} cells/d)")
+    ax.text(0.40, 0.14, rf"Interior $\max\|DF_{{\mathrm{{ana}}}} - DF_{{\mathrm{{FD}}}}\|_\infty = {max_jac_err:.1e}$",
+            transform=ax.transAxes, fontsize=8.0, bbox=dict(boxstyle="round,pad=0.35", facecolor="#f8f9fa", edgecolor="#adb5bd"))
+    ax.set_ylim(2.0e-16, 1.0e3)
+    ax.set_xlabel(r"Newton-Raphson Iteration $m$")
+    ax.set_ylabel(r"Vector-Field Residual $\|\mathbf{F}(\mathbf{x}^{(m)})\|_\infty$ [cells/d]")
+    ax.set_title(r"(b) Newton-Raphson Quadratic Root Refinement vs. Ghost Residual Floor")
+    ax.legend(fontsize=7.3, loc="upper right")
+
+    # (c) Complex-Plane Jacobian Spectrum spec(DF(x^*))
+    ax = axes[1, 0]
+    ax.axvspan(-0.55, 0.0, color="#d4edda", alpha=0.35, label=r"Hurwitz Sink Half-Plane ($\mathrm{Re}\,\lambda < 0$)")
+    ax.axvspan(0.0, 0.25, color="#f8d7da", alpha=0.35, label=r"Unstable Manifold ($\mathrm{Re}\,\lambda > 0$)")
+    ax.axvline(0.0, color="black", linewidth=1.1)
+    ax.axhline(0.0, color="#888888", linewidth=0.7, linestyle=":")
+    spec_cases = [
+        (r"$E_{\mathrm{cure}}^*$ (Sink, $K_R=25\mathrm{k}$)", eqs_nom["E_cure"], p, "#2ca02c", "o", 70),
+        (r"$E_{\mathrm{coex}}^{\mathcal{M}_I}$ (Sink, $K_R=13\mathrm{k}$)", e_coex_pf, p_pf, "#1f77b4", "^", 75),
+        (r"$E_{\mathrm{sad}}^{\mathcal{M}_I}$ (Index-1 Saddle)", e_sad_pf, p_pf, "#d62728", "*", 130),
+        (r"$E_{\mathrm{TR}}^*$ (Untreated Saddle)", eqs_nom["E_TR"], p, "#ff7f0e", "s", 60),
+        (r"$E_{\mathrm{esc}}^*$ (Immune-Free Escape)", eqs_nom["E_esc"], p, "#8c564b", "X", 70),
+        (r"$E_{IR}^*$ ($\mathcal{M}_0$ Sink / CAR Invad.)", eqs_nom["E_IR"], p, "#17becf", "P", 75),
+    ]
+    lam_c_ir = 0.0
+    for lbl, x_eq, ps_c, col, mk, sz in spec_cases:
+        J = np.asarray(_jacobian_analytical_4d(x_eq, ps_c), dtype=np.float64)
+        eigs = np.linalg.eigvals(J)
+        if "IR" in lbl:
+            lam_c_ir = float(np.max(eigs.real))
+        # Plot those within core window [-0.55, 0.25] directly
+        e_in = [ev for ev in eigs if -0.55 <= ev.real <= 0.25]
+        if e_in:
+            ax.scatter([ev.real for ev in e_in], [ev.imag for ev in e_in], color=col, marker=mk, s=sz, zorder=6, label=lbl, edgecolors="white", linewidths=0.5)
+        else:
+            ax.scatter([], [], color=col, marker=mk, s=sz, label=lbl)
+    # Annotate saddle unstable mode of E_sad^MI and off-scale unstable CAR mode of E_IR^*
+    ax.annotate(r"$\lambda_u(E_{\mathrm{sad}}^{\mathcal{M}_I})=+0.00994\,\mathrm{d}^{-1}$",
+                xy=(0.00994, 0.0), xytext=(0.04, 0.095),
+                arrowprops=dict(arrowstyle="->", color="#d62728", lw=1.2), fontsize=8.0, color="#a71d2a")
+    ax.annotate(rf"$\lambda_C(E_{{IR}}^*)=+{lam_c_ir:.2f}\,\mathrm{{d}}^{{-1}}$ (off-scale $\to$)",
+                xy=(0.242, 0.0), xytext=(0.03, -0.11),
+                arrowprops=dict(arrowstyle="->", color="#0c7b93", lw=1.3), fontsize=8.0, color="#0c7b93")
+    ax.set_xlim(-0.55, 0.25)
+    ax.set_ylim(-0.22, 0.22)
+    ax.set_xlabel(r"Real Part $\mathrm{Re}(\lambda)$ [$\mathrm{d}^{-1}$]")
+    ax.set_ylabel(r"Imaginary Part $\mathrm{Im}(\lambda)$ [$\mathrm{d}^{-1}$]")
+    ax.set_title(r"(c) Jacobian Eigenvalue Spectrum $\mathrm{spec}(DF(\mathbf{x}^*))$")
+    ax.legend(fontsize=7.0, loc="upper left", ncol=1)
+
+    # (d) Equilibrium Bifurcation Continuation T^*(K_R) across Support Fold
+    ax = axes[1, 1]
+    kr_fold, T_fold, _, _ = find_KR_fold(p)
+    kr_lo = np.linspace(10000.0, kr_fold - 15.0, 90)
+    T_sad_br, T_coex_br, kr_pf = [], [], []
+    for kv in kr_lo:
+        pk = dict(p)
+        pk["K_R"] = float(kv)
+        es, ec = _find_post_fold_equilibria_MI(float(kv), pk)
+        if es is not None and ec is not None:
+            kr_pf.append(float(kv))
+            T_sad_br.append(es[0])
+            T_coex_br.append(ec[0])
+    kr_all = np.linspace(10000.0, 30000.0, 80)
+    T_tr_br = []
+    for kv in kr_all:
+        pk = dict(p)
+        pk["K_R"] = float(kv)
+        T_tr_br.append(compute_six_macroscopic_equilibria(pk)["E_TR"][0])
+
+    ax.plot(kr_all, [5900.0] * len(kr_all), "--", color="#8c564b", linewidth=1.8, label=r"$E_{\mathrm{esc}}^* = 5{,}900$ (Escape Boundary)")
+    ax.plot(kr_all, T_tr_br, ":", color="#ff7f0e", linewidth=1.8, label=r"$E_{TR}^*(K_R)$ ($\{C=0\}$ Saddle Branch)")
+    ax.plot(kr_all, [0.0] * len(kr_all), "-", color="#2ca02c", linewidth=2.4, label=r"$E_{\mathrm{cure}}^*$ ($T^*=0$, Globally Attracting for $K_R > K_R^{\mathrm{fold}}$)")
+    ax.plot(kr_pf + [kr_fold], T_coex_br + [T_fold], "-", color="#1f77b4", linewidth=2.4, label=r"Post-Fold Sink $E_{\mathrm{coex}}^{\mathcal{M}_I}(K_R)$")
+    ax.plot(kr_pf + [kr_fold], T_sad_br + [T_fold], "--", color="#d62728", linewidth=2.2, label=r"Separatrix Saddle $E_{\mathrm{sad}}^{\mathcal{M}_I}(K_R)$")
+    ax.scatter([kr_fold], [T_fold], color="#d62728", s=110, marker="D", zorder=7, label=rf"Support Fold $(K_R^{{\mathrm{{fold}}}}={kr_fold:,.1f}, T^*={T_fold:.1f})$")
+    ax.axvline(25000.0, color="#1f77b4", linestyle=":", linewidth=1.3)
+    ax.text(25300.0, 950.0, r"Nominal $K_R=25\mathrm{k}$" + "\n(Ghost Corridor)", fontsize=8.0, color="#1f77b4")
+    ax.axvspan(10000.0, kr_fold, color="#fff3cd", alpha=0.35)
+    ax.text(10400.0, 1450.0, "Post-Fold\nBistable Basin", fontsize=8.0, color="#856404")
+    ax.set_xlim(10000.0, 30000.0)
+    ax.set_ylim(-250.0, 6250.0)
+    ax.set_xlabel(r"Stromal Support Capacity $K_R$ [cells/RVE]")
+    ax.set_ylabel(r"Equilibrium Tumour Burden $T^*$ [cells/RVE]")
+    ax.set_title(r"(d) Equilibrium Bifurcation Continuation $T^*(K_R)$ Across Support Fold")
+    ax.legend(fontsize=7.0, loc="center right")
+
+    fig.suptitle(r"Paper 1 — Dedicated Equilibrium Computation, Jacobian Verification & Support-Fold Continuation", fontsize=13.0, fontweight="bold", y=0.995)
+    fig.tight_layout(rect=[0, 0, 1, 0.975])
+    _save_and_show_atlas(fig, "jmb_fig1_equilibrium_computation.png", "jmb_fig1_equilibrium_computation.pdf")
+
+
+def _render_fig2a_1d_parameter_perturbation(p):
+    """Dedicated Figure 2A (4x4): One-at-a-Time 1D Perturbation Sweeps across all 16 Core Parameters."""
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    fig, axes = plt.subplots(4, 4, figsize=(16.5, 13.0), dpi=195)
+    axes_flat = axes.ravel()
+
+    # Bistable post-fold baseline with endogenous lymphocyte seed I_0=500 so endogenous pathways activate dynamically
+    p_base = dict(p)
+    p_base["K_R"] = 13500.0
+    n_pts = 33
+    I0_val, R0_val, C0_val = 500.0, 300.0, 600.0
+
+    sweep_specs = [
+        ("mu_t", 0.08, 0.22, r"$\mu_t$", r"$\mu_t$ [$\mathrm{d}^{-1}$]"),
+        ("mu_i", 0.002, 0.35, r"$\mu_i$", r"$\mu_i$ [$\mathrm{d}^{-1}$]"),
+        ("mu_r", 0.16, 0.50, r"$\mu_r$", r"$\mu_r$ [$\mathrm{d}^{-1}$]"),
+        ("K", 3600.0, 6400.0, r"$K$", r"$K$ [cells]"),
+        ("K_R", 9000.0, 27000.0, r"$K_R$", r"$K_R$ [cells]"),
+        ("d_i", 0.002, 0.08, r"$d_i$", r"$d_i$ [$\mathrm{d}^{-1}$]"),
+        ("d_r", 0.005, 0.06, r"$d_r$", r"$d_r$ [$\mathrm{d}^{-1}$]"),
+        ("d_c", 0.010, 0.070, r"$d_c$", r"$d_c$ [$\mathrm{d}^{-1}$]"),
+        ("omega", 0.0, 8.0e-5, r"$\omega$", r"$\omega$ [$\mathrm{cell}^{-1}\mathrm{d}^{-1}$]"),
+        ("theta", 1.2e-4, 5.5e-4, r"$\theta$", r"$\theta$ [$\mathrm{cell}^{-1}\mathrm{d}^{-1}$]"),
+        ("delta_I", 0.05, 1.20, r"$\delta_I$", r"$\delta_I$ [$\mathrm{d}^{-1}$]"),
+        ("delta_C", 0.15, 0.45, r"$\delta_C$", r"$\delta_C$ [$\mathrm{d}^{-1}$]"),
+        ("beta", 0.0, 5.0e-4, r"$\beta$", r"$\beta$ [$\mathrm{cell}^{-1}\mathrm{d}^{-1}$]"),
+        ("rho", 2.5e-4, 1.0e-3, r"$\rho$", r"$\rho$ [$\mathrm{cell}^{-1}\mathrm{d}^{-1}$]"),
+        ("s", 0.15, 0.50, r"$s$", r"$s$ [-]"),
+        ("l", 0.85, 1.65, r"$l$", r"$l$ [-]"),
+    ]
+
+    for idx, (pname, lo_v, hi_v, sym_ttl, xlab) in enumerate(sweep_specs):
+        ax = axes_flat[idx]
+        grid = np.linspace(lo_v, hi_v, n_pts)
+        ps_batch = {kp: np.full(2 * n_pts, vp, dtype=np.float64) for kp, vp in p_base.items()}
+        ps_batch[pname] = np.concatenate([grid, grid])
+        T0_vec = np.concatenate([np.full(n_pts, 1200.0), np.full(n_pts, 3600.0)])
+        T_end_vals, _, _ = _batched_rk4_erlang(T0_vec, I0_val, R0_val, C0_val, ps_batch, tau=2.5, k=2, T_end=450.0, dt=0.35)
+        T_low = T_end_vals[:n_pts]
+        T_high = T_end_vals[n_pts:]
+
+        ax.plot(grid, T_high, color="#d62728", linewidth=1.9, label="High Start ($T_0=3600$)" if idx == 0 else None)
+        ax.plot(grid, T_low, "--", color="#1f77b4", linewidth=1.9, label="Low Start ($T_0=1200$)" if idx == 0 else None)
+        ax.fill_between(grid, T_low, T_high, where=(np.abs(T_high - T_low) > 200.0), color="#f1c40f", alpha=0.25, label="Bistable Split" if idx == 0 else None)
+        ax.axvline(p_base[pname], color="#444444", linestyle=":", linewidth=1.3, label="Bistable Base" if idx == 0 else None)
+        if pname == "K_R":
+            ax.axvline(p["K_R"], color="#2ca02c", linestyle="-.", linewidth=1.2)
+        ax.set_ylim(-250.0, 6500.0)
+        ax.set_title(rf"Sweep: {sym_ttl}", fontsize=10.0, fontweight="bold")
+        ax.set_xlabel(xlab, fontsize=8.5)
+        if idx % 4 == 0:
+            ax.set_ylabel(r"Terminal $T(450\,\mathrm{d})$", fontsize=8.5)
+        ax.tick_params(labelsize=7.6)
+
+    handles, labels = axes_flat[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.962), ncol=4, fontsize=9.2, frameon=True)
+    fig.suptitle(r"Paper 1 — 1D Single-Parameter Perturbation Thresholds ($4\times 4$ All 16 Core Parameters; $K_R^{\mathrm{base}}=13{,}500, C_0=600$)", fontsize=13.0, fontweight="bold", y=0.992)
+    fig.tight_layout(rect=[0, 0, 1, 0.935])
+    _save_and_show_atlas(fig, "jmb_fig2a_1d_parameter_perturbation.png", "jmb_fig2a_1d_parameter_perturbation.pdf")
+
+
+def _render_fig2b_pairwise_combinatorial(p):
+    """Dedicated Figure 2B (28-Graph Upper-Triangular Matrix): 2D Pairwise Perturbation Regime Atlas."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    from matplotlib.patches import Patch
+    import numpy as np
+
+    p_base = dict(p)
+    p_base["K_R"] = 13500.0
+    specs_8 = [
+        ("mu_t", 0.11, 0.19, r"$\mu_t$"),
+        ("mu_r", 0.22, 0.44, r"$\mu_r$"),
+        ("K_R", 10000.0, 22000.0, r"$K_R$"),
+        ("delta_C", 0.18, 0.38, r"$\delta_C$"),
+        ("rho", 3.5e-4, 8.5e-4, r"$\rho$"),
+        ("theta", 1.8e-4, 4.5e-4, r"$\theta$"),
+        ("s", 0.20, 0.42, r"$s$"),
+        ("l", 1.00, 1.55, r"$l$"),
+    ]
+    n_p = len(specs_8)
+    m_grid = 20
+
+    # Concatenate all 28 (M x M x 2) batches into ONE vector GPU/NumPy call for blazing speed!
+    pairs = [(i, j) for i in range(n_p) for j in range(i + 1, n_p)]
+    n_pairs = len(pairs)
+    cells_per_pair = m_grid * m_grid
+    total_pts = n_pairs * cells_per_pair
+
+    ps_keys = [
+        "mu_t", "K", "s", "l", "eps", "delta_I", "mu_i", "alpha_i", "d_i",
+        "mu_r", "alpha_r", "d_r", "beta", "delta_C", "rho", "omega", "d_c",
+        "theta", "K_R", "theta_I", "d_a",
+    ]
+    ps_all = {kp: np.full(2 * total_pts, p_base[kp], dtype=np.float64) for kp in ps_keys}
+    grids_x, grids_y = [], []
+    for p_idx, (i, j) in enumerate(pairs):
+        ki, lo_i, hi_i, _ = specs_8[i]
+        kj, lo_j, hi_j, _ = specs_8[j]
+        gy = np.linspace(lo_i, hi_i, m_grid)
+        gx = np.linspace(lo_j, hi_j, m_grid)
+        GX, GY = np.meshgrid(gx, gy)  # shape (m_grid, m_grid): rows=i (y), cols=j (x)
+        grids_x.append(gx)
+        grids_y.append(gy)
+        s0 = p_idx * cells_per_pair
+        s1 = s0 + cells_per_pair
+        ps_all[kj][s0:s1] = GX.ravel()
+        ps_all[ki][s0:s1] = GY.ravel()
+        ps_all[kj][total_pts + s0:total_pts + s1] = GX.ravel()
+        ps_all[ki][total_pts + s0:total_pts + s1] = GY.ravel()
+
+    T0_all = np.concatenate([np.full(total_pts, 1200.0), np.full(total_pts, 3600.0)])
+    _, _, T_tail_all = _batched_rk4_erlang(T0_all, 0.0, 300.0, 600.0, ps_all, tau=2.5, k=2, T_end=380.0, dt=0.45, tail_window=35.0)
+    T_low_all = T_tail_all[:total_pts].reshape(n_pairs, m_grid, m_grid)
+    T_high_all = T_tail_all[total_pts:].reshape(n_pairs, m_grid, m_grid)
+
+    fig, axes = plt.subplots(n_p - 1, n_p - 1, figsize=(16.8, 14.4), dpi=195)
+    cmap_3 = ListedColormap(["#2ca02c", "#f1c40f", "#e67e22"])
+
+    for r in range(n_p - 1):
+        for c in range(n_p - 1):
+            ax = axes[r, c]
+            if c < r:
+                ax.axis("off")
+                continue
+            j = c + 1
+            p_idx = pairs.index((r, j))
+            cure_lo = T_low_all[p_idx] < 100.0
+            cure_hi = T_high_all[p_idx] < 100.0
+            # 0: Guaranteed Cure, 1: Bistable/Separatrix, 2: Guaranteed Persistence
+            reg = np.full((m_grid, m_grid), 2, dtype=np.int32)
+            reg[cure_lo & ~cure_hi] = 1
+            reg[cure_lo & cure_hi] = 0
+            gx, gy = grids_x[p_idx], grids_y[p_idx]
+            ax.imshow(reg, origin="lower", aspect="auto", extent=[gx[0], gx[-1], gy[0], gy[-1]], cmap=cmap_3, vmin=0, vmax=2)
+            ax.axvline(p_base[specs_8[j][0]], color="black", linestyle="--", linewidth=0.9)
+            ax.axhline(p_base[specs_8[r][0]], color="black", linestyle="--", linewidth=0.9)
+            ax.set_title(rf"{specs_8[r][3]} vs {specs_8[j][3]}", fontsize=8.4, pad=2.5)
+            if c == r:
+                ax.set_ylabel(specs_8[r][3], fontsize=8.8)
+            else:
+                ax.set_yticklabels([])
+            if r == n_p - 2:
+                ax.set_xlabel(specs_8[j][3], fontsize=8.8)
+            else:
+                ax.set_xticklabels([])
+            ax.tick_params(labelsize=6.5)
+
+    # Put clean legend card in lower-left empty triangle
+    leg_ax = fig.add_axes([0.06, 0.14, 0.34, 0.25])
+    leg_ax.axis("off")
+    handles = [
+        Patch(facecolor="#2ca02c", edgecolor="black", label=r"Guaranteed Cure ($T_{\mathrm{low}}, T_{\mathrm{high}} \to 0$)"),
+        Patch(facecolor="#f1c40f", edgecolor="black", label=r"Bistable / Separatrix ($T_0=1200$ clears, $T_0=3600$ persists)"),
+        Patch(facecolor="#e67e22", edgecolor="black", label=r"Guaranteed Persistence / Escape ($T_{\mathrm{low}}, T_{\mathrm{high}} \geq 100$)"),
+    ]
+    leg_ax.legend(handles=handles, loc="upper left", fontsize=9.2, frameon=True, title=r"$\mathbf{28\text{-}Pair\;Regime\;Classification}$" + "\n" + r"($K_R^{\mathrm{base}}=13{,}500,\; C_0=600,\; R_0=300,\; \tau=2.5\,\mathrm{d}$)", title_fontsize=9.2)
+
+    fig.suptitle(r"Paper 1 — 2D Pairwise Combinatorial Perturbation Atlas (28-Graph Upper-Triangular Matrix)", fontsize=13.2, fontweight="bold", y=0.988)
+    fig.subplots_adjust(left=0.06, right=0.98, top=0.935, bottom=0.06, wspace=0.14, hspace=0.22)
+    _save_and_show_atlas(fig, "jmb_fig2b_pairwise_combinatorial_perturbation.png", "jmb_fig2b_pairwise_combinatorial_perturbation.pdf")
+
+
+def _render_fig2c_local_state_perturbation(p):
+    """Dedicated Figure 2C (1x3): Local State-Space Perturbations Around E_cure^*, E_TR^*/E_IR^*, and E_sad^{MI}."""
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    fig, axes = plt.subplots(1, 3, figsize=(16.8, 5.3), dpi=195)
+    eqs = compute_six_macroscopic_equilibria(p)
+
+    # (a) Local Perturbations around E_cure^* in (R, C): Sink (tau=2.5d) vs Hopf Cycle Gamma_tau (tau=6.5d)
+    ax = axes[0]
+    Rc, Cc = eqs["E_cure"][2], eqs["E_cure"][3]
+    deltas_a = [(+160.0, +180.0), (-110.0, -140.0), (+140.0, -160.0)]
+    for idx, (dR, dC) in enumerate(deltas_a):
+        # Stable sink tau = 2.5
+        r_t = 2.0 / 2.5
+        a_s = p["rho"] * (Rc + dR) * (Cc + dC) / r_t
+        z = [0.0, 0.0, Rc + dR, a_s, a_s, Cc + dC]
+        tr_R, tr_C = [z[2]], [z[5]]
+        for _ in range(int(120.0 / 0.1)):
+            z = rk4_step(lambda tv, st: rhs_erlang(tv, st, p, tau=2.5, k=2), z, 0.1)
+            tr_R.append(z[2])
+            tr_C.append(z[5])
+        ax.plot(tr_R, tr_C, color="#1f77b4", linewidth=1.35, alpha=0.88, label=r"Sink Perturbation ($\tau=2.5\,\mathrm{d} < \tau_{\mathrm{Hopf}}^-$)" if idx == 0 else None)
+    # Supercritical Hopf cycle tau = 6.5d
+    z_lc = [0.0, 0.0, Rc + 40.0, (6.5 / 2.0) * p["rho"] * Rc * Cc, (6.5 / 2.0) * p["rho"] * Rc * Cc, Cc + 40.0]
+    tr_R_lc, tr_C_lc = [], []
+    n_lc = int(500.0 / 0.08)
+    for si in range(n_lc):
+        z_lc = rk4_step(lambda tv, st: rhs_erlang(tv, st, p, tau=6.5, k=2), z_lc, 0.08)
+        if si > int(0.65 * n_lc):
+            tr_R_lc.append(z_lc[2])
+            tr_C_lc.append(z_lc[5])
+    ax.plot(tr_R_lc, tr_C_lc, color="#d62728", linewidth=2.1, label=r"Hopf Limit Cycle $\Gamma_\tau$ ($\tau=6.5\,\mathrm{d} > \tau_{\mathrm{Hopf}}^-$)")
+    ax.scatter([Rc], [Cc], color="#2ca02c", s=85, marker="*", zorder=8, label=rf"$E_{{\mathrm{{cure}}}}^* = (0, 0, {Rc:.1f}, {Cc:.1f})$")
+    ax.set_xlabel(r"Stromal Support $R(t)$ [cells/RVE]")
+    ax.set_ylabel(r"Mature CAR-T $C(t)$ [cells/RVE]")
+    ax.set_title(r"(a) Local Perturbations Around $E_{\mathrm{cure}}^*$: Sink vs. $\Gamma_\tau$")
+    ax.legend(fontsize=7.3, loc="upper left")
+
+    # (b) Perturbations Around Untreated Saddles E_TR^* & E_IR^* -> E_cure^* (delta C = 1)
+    ax = axes[1]
+    e_tr = eqs["E_TR"]
+    e_ir = eqs["E_IR"]
+    for T0, I0, R0, C0, col, ls, lbl in [
+        (e_tr[0] - 80.0, 120.0, e_tr[2] + 40.0, 0.0, "#17becf", "-", r"$E_{TR}^* + (-80, +120, +40, 0) \to E_{IR}^*$"),
+        (5150.0, 260.0, 45.0, 0.0, "#8c564b", "--", r"Below-Separatrix Perturbation $\to E_{\mathrm{esc}}^*$"),
+        (45.0, e_ir[1], e_ir[2], 1.0, "#2ca02c", "-", r"$E_{IR}^* + (45, 0, 0, \delta C=1) \to E_{\mathrm{cure}}^*$"),
+    ]:
+        z = [T0, I0, R0, C0]
+        tr_T, tr_IR = [z[0]], [z[1] + z[2]]
+        for _ in range(int(120.0 / 0.15)):
+            z = rk4_step(lambda tv, st: rhs_4d(tv, st, p), z, 0.15)
+            tr_T.append(z[0])
+            tr_IR.append(z[1] + z[2])
+        ax.plot(tr_T, tr_IR, color=col, linestyle=ls, linewidth=1.9, label=lbl)
+    ax.scatter([e_ir[0]], [e_ir[1] + e_ir[2]], color="#17becf", s=70, marker="P", zorder=7, label=r"$E_{IR}^*$ ($\mathcal{M}_0$ Surveillance)")
+    ax.scatter([e_tr[0]], [e_tr[1] + e_tr[2]], color="#ff7f0e", s=70, marker="s", zorder=7, label=r"$E_{TR}^*$ ($\{C=0\}$ Saddle)")
+    ax.scatter([eqs["E_cure"][0]], [eqs["E_cure"][2]], color="#2ca02c", s=80, marker="*", zorder=7, label=r"$E_{\mathrm{cure}}^*$ ($\{I=0\}$ Remission)")
+    ax.set_xlabel(r"Target Burden $T(t)$ [cells/RVE]")
+    ax.set_ylabel(r"Immune + Stromal Pool $I(t) + R(t)$ [cells/RVE]")
+    ax.set_title(r"(b) Perturbations at $E_{TR}^*$ & Single-Cell Invasion ($\delta C=1$)")
+    ax.legend(fontsize=6.9, loc="upper right")
+
+    # (c) Post-Fold Saddle Splitting: Opposite Eigenvector Perturbations x_sad^* +/- eps*v_u
+    ax = axes[2]
+    p_pf = dict(p)
+    p_pf["K_R"] = 13000.0
+    e_sad, e_coex = _find_post_fold_equilibria_MI(13000.0, p_pf)
+    eqs_pf = compute_six_macroscopic_equilibria(p_pf)
+    J_sad = np.asarray(_jacobian_analytical_4d(e_sad, p_pf), dtype=np.float64)
+    vals, vecs = np.linalg.eig(J_sad)
+    idx_u = int(np.argmax(vals.real))
+    v_u = vecs[:, idx_u].real
+    v_u = v_u / np.linalg.norm(v_u)
+    if v_u[0] < 0.0:
+        v_u = -v_u
+    for sign, col, ls, lbl in [
+        (-1.0, "#2ca02c", "-", r"$\mathbf{x}_{\mathrm{sad}}^* - \epsilon \mathbf{v}_u \to E_{\mathrm{cure}}^*$ (Remission)"),
+        (+1.0, "#d62728", "--", r"$\mathbf{x}_{\mathrm{sad}}^* + \epsilon \mathbf{v}_u \to E_{\mathrm{coex}}^{\mathcal{M}_I}$ (Persistence)"),
+    ]:
+        for mag in [20.0, 80.0, 200.0]:
+            z = [max(0.0, e_sad[m] + sign * mag * v_u[m]) for m in range(4)]
+            tr_T, tr_C = [z[0]], [z[3]]
+            for _ in range(int(650.0 / 0.25)):
+                z = rk4_step(lambda tv, st: rhs_4d(tv, st, p_pf), z, 0.25)
+                tr_T.append(z[0])
+                tr_C.append(z[3])
+            ax.plot(tr_T, tr_C, color=col, linestyle=ls, linewidth=1.65, alpha=0.85, label=lbl if mag == 80.0 else None)
+    ax.scatter([e_sad[0]], [e_sad[3]], color="#f1c40f", edgecolors="black", s=130, marker="*", zorder=8, label=rf"$E_{{\mathrm{{sad}}}}^{{\mathcal{{M}}_I}} = ({e_sad[0]:.1f}, {e_sad[3]:.1f})$")
+    ax.scatter([eqs_pf["E_cure"][0]], [eqs_pf["E_cure"][3]], color="#2ca02c", s=70, marker="o", zorder=7, label=r"$E_{\mathrm{cure}}^*$")
+    ax.scatter([e_coex[0]], [e_coex[3]], color="#d62728", s=70, marker="s", zorder=7, label=rf"$E_{{\mathrm{{coex}}}}^{{\mathcal{{M}}_I}} = ({e_coex[0]:.1f}, {e_coex[3]:.1f})$")
+    ax.set_xlabel(r"Target Burden $T(t)$ [cells/RVE]")
+    ax.set_ylabel(r"Mature Effectors $C(t)$ [cells/RVE]")
+    ax.set_title(r"(c) Saddle Splitting $\mathbf{x}_{\mathrm{sad}}^* \pm \epsilon \mathbf{v}_u$ ($K_R=13\mathrm{k}$)")
+    ax.legend(fontsize=6.8, loc="lower left")
+
+    # Add mini time-series inset inside (c) showing clear exponential splitting in T(t)
+    ax_ins = ax.inset_axes([0.52, 0.45, 0.44, 0.44])
+    t_ins = [0.5 * si for si in range(901)]
+    for sign, col, ls in [(-1.0, "#2ca02c", "-"), (+1.0, "#d62728", "--")]:
+        z_i = [max(0.0, e_sad[m] + sign * 80.0 * v_u[m]) for m in range(4)]
+        tr_Ti = [z_i[0]]
+        for _ in range(900):
+            z_i = rk4_step(lambda tv, st: rhs_4d(tv, st, p_pf), z_i, 0.5)
+            tr_Ti.append(z_i[0])
+        ax_ins.plot(t_ins, tr_Ti, color=col, linestyle=ls, linewidth=1.6)
+    ax_ins.axhline(e_sad[0], color="#f1c40f", linestyle=":", linewidth=1.2)
+    ax_ins.set_title(r"Inset: $T(t)$ Splitting", fontsize=7.5, pad=2)
+    ax_ins.set_xlabel(r"$t$ [d]", fontsize=7.0, labelpad=1)
+    ax_ins.set_ylabel(r"$T(t)$", fontsize=7.0, labelpad=1)
+    ax_ins.tick_params(labelsize=6.5)
+
+    fig.suptitle(r"Paper 1 — Dedicated Local State-Space Perturbation Experiments Around Critical Equilibria", fontsize=12.8, fontweight="bold", y=0.995)
+    fig.tight_layout(rect=[0, 0, 1, 0.945])
+    _save_and_show_atlas(fig, "jmb_fig2c_local_state_perturbation.png", "jmb_fig2c_local_state_perturbation.pdf")
+
+
+def _batched_bisect_T_sep(R0_grid, I0_grid, C0_grid, tau=2.5, k=2, K_R=13000.0, lo_init=1200.0, hi_init=3400.0, n_iter=11, T_end=450.0, dt=0.45, p=P_NOM_JMB):
+    """Vectorized parallel bisection for critical separatrix burden T_sep(R0, I0, C0)."""
+    import numpy as np
+    ps = dict(p)
+    ps["K_R"] = K_R
+    lo = np.full(np.shape(R0_grid), lo_init, dtype=np.float64)
+    hi = np.full(np.shape(R0_grid), hi_init, dtype=np.float64)
+    for _ in range(n_iter):
+        mid = 0.5 * (lo + hi)
+        T_end_val, _, _ = _batched_rk4_erlang(mid, I0_grid, R0_grid, C0_grid, ps, tau=tau, k=k, T_end=T_end, dt=dt)
+        cleared = np.asarray(T_end_val) < 100.0
+        lo = np.where(cleared, mid, lo)
+        hi = np.where(cleared, hi, mid)
+    return 0.5 * (lo + hi)
+
+
+def _render_fig3_separatrix_manifold_atlas(p):
+    """Dedicated Figure 3 (2x2): 3D & 2D Separatrix Manifold Atlas & Foliation Sheets."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    import numpy as np
+
+    fig = plt.figure(figsize=(16.0, 12.6), dpi=195)
+    p_pf = dict(p)
+    p_pf["K_R"] = 13000.0
+    e_sad, e_coex = _find_post_fold_equilibria_MI(13000.0, p_pf)
+    eqs_pf = compute_six_macroscopic_equilibria(p_pf)
+
+    # (a) 3D Separatrix Surface W^s(E_sad^MI) in (T0, R0, C0) at I0=0, K_R=13,000, tau=2.5d
+    ax3d1 = fig.add_subplot(2, 2, 1, projection="3d")
+    r_vals = np.linspace(50.0, 850.0, 20)
+    c_vals = np.linspace(250.0, 1150.0, 20)
+    RR, CC = np.meshgrid(r_vals, c_vals)
+    TT_sep = _batched_bisect_T_sep(RR, 0.0, CC, tau=2.5, k=2, K_R=13000.0, lo_init=1400.0, hi_init=3200.0, n_iter=10, T_end=450.0, dt=0.45, p=p_pf)
+    ax3d1.plot_surface(TT_sep, RR, CC, color="#f1c40f", alpha=0.58, edgecolor="#7d6608", linewidth=0.25)
+    # Seed +/- 75 CAR-T perturbations on both sides of the separatrix near (R0=300, C0=650)
+    t_seed = float(bisect_post_fold_separatrix(650.0, tau=2.5, k=2, K_R=13000.0, dt=0.4, T_end=450.0, n_iter=10, p=p_pf))
+    for dC_s, col, lbl in [(-75.0, "#d62728", r"Under-Dosed Trajectory ($\to E_{\mathrm{coex}}^{\mathcal{M}_I}$)"), (+75.0, "#2ca02c", r"Above-Separatrix Trajectory ($\to E_{\mathrm{cure}}^*$)")]:
+        z = [t_seed, 0.0, 300.0, 0.0, 0.0, 650.0 + dC_s]
+        pT, pR, pC = [z[0]], [z[2]], [z[5]]
+        for _ in range(int(480.0 / 0.25)):
+            z = rk4_step(lambda tv, st: rhs_erlang(tv, st, p_pf, tau=2.5, k=2), z, 0.25)
+            pT.append(z[0])
+            pR.append(z[2])
+            pC.append(z[5])
+        ax3d1.plot(pT, pR, pC, color=col, linewidth=2.2, label=lbl)
+    ax3d1.scatter([e_sad[0]], [e_sad[2]], [e_sad[3]], color="#f1c40f", edgecolors="black", s=140, marker="*", zorder=10, label=r"Saddle $E_{\mathrm{sad}}^{\mathcal{M}_I}$")
+    ax3d1.scatter([eqs_pf["E_cure"][0]], [eqs_pf["E_cure"][2]], [eqs_pf["E_cure"][3]], color="#2ca02c", s=70, marker="o", label=r"Cure $E_{\mathrm{cure}}^*$")
+    ax3d1.scatter([e_coex[0]], [e_coex[2]], [e_coex[3]], color="#d62728", s=70, marker="s", label=r"Escape $E_{\mathrm{coex}}^{\mathcal{M}_I}$")
+    ax3d1.view_init(elev=22, azim=-48)
+    ax3d1.set_xlabel(r"$T(0)$ [cells]", fontsize=8.5, labelpad=6)
+    ax3d1.set_ylabel(r"$R(0)$ [cells]", fontsize=8.5, labelpad=6)
+    ax3d1.set_zlabel(r"$C(0)$ [cells]", fontsize=8.5, labelpad=6)
+    ax3d1.set_title(r"(a) 3D Separatrix Surface $\mathcal{W}^s(E_{\mathrm{sad}}^{\mathcal{M}_I})$ in $(T_0, R_0, C_0)$ ($K_R=13\mathrm{k}$)", fontsize=10.2)
+    ax3d1.legend(fontsize=7.0, loc="upper left")
+
+    # (b) Translucent Stacked 3D Separatrix Foliation Sheets S intersect {C0 = const} in (T0, R0, I0)
+    ax3d2 = fig.add_subplot(2, 2, 2, projection="3d")
+    r_sh = np.linspace(150.0, 750.0, 15)
+    i_sh = np.linspace(0.0, 600.0, 15)
+    R_sh, I_sh = np.meshgrid(r_sh, i_sh)
+    sheet_specs = [
+        (200.0, "#e67e22", r"$C_0 = 200$"),
+        (500.0, "#2ca02c", r"$C_0 = 500$"),
+        (800.0, "#1f77b4", r"$C_0 = 800$"),
+        (1100.0, "#9467bd", r"$C_0 = 1100$"),
+    ]
+    from matplotlib.patches import Patch
+    fol_handles = []
+    for c0_v, col, lbl in sheet_specs:
+        T_sh = _batched_bisect_T_sep(R_sh, I_sh, c0_v, tau=2.5, k=2, K_R=13000.0, lo_init=1200.0, hi_init=5200.0, n_iter=10, T_end=420.0, dt=0.45, p=p_pf)
+        ax3d2.plot_surface(T_sh, R_sh, I_sh, color=col, alpha=0.45, edgecolor=col, linewidth=0.2)
+        fol_handles.append(Patch(facecolor=col, alpha=0.55, edgecolor="black", label=lbl))
+    ax3d2.view_init(elev=24, azim=-44)
+    ax3d2.set_xlabel(r"$T_{\mathrm{sep}}(0)$ [cells]", fontsize=8.5, labelpad=6)
+    ax3d2.set_ylabel(r"$R(0)$ [cells]", fontsize=8.5, labelpad=6)
+    ax3d2.set_zlabel(r"$I(0)$ [cells]", fontsize=8.5, labelpad=6)
+    ax3d2.set_title(r"(b) Stacked 3D Separatrix Foliation $\mathcal{S} \cap \{C_0=\mathrm{const}\}$ in $(T_0, R_0, I_0)$", fontsize=10.2)
+    ax3d2.legend(handles=fol_handles, fontsize=7.6, loc="upper left")
+
+    # (c) 2D (T0, C0) Basin Partition + Pinch-Point Boundary Cloud + Delay Shift (tau = 0, 2, 3 d)
+    ax2d1 = fig.add_subplot(2, 2, 3)
+    t0_g = np.linspace(1600.0, 2700.0, 80)
+    c0_g = np.linspace(450.0, 1150.0, 80)
+    TG, CG = np.meshgrid(t0_g, c0_g)
+    T_fin_2d, _, _ = _batched_rk4_erlang(TG, 0.0, 300.0, CG, p_pf, tau=2.5, k=2, T_end=450.0, dt=0.45)
+    basin = (T_fin_2d < 100.0).astype(np.int32)  # 1 = Cure, 0 = Persist
+    ax2d1.imshow(basin.T, origin="lower", aspect="auto", extent=[c0_g[0], c0_g[-1], t0_g[0], t0_g[-1]],
+                 cmap=ListedColormap(["#f8d7da", "#d4edda"]), vmin=0, vmax=1)
+    # Discordant boundary "pinch-point" cloud where immediate neighbors differ
+    disc_C, disc_T = [], []
+    for ii in range(basin.shape[0] - 1):
+        for jj in range(basin.shape[1] - 1):
+            if basin[ii, jj] != basin[ii + 1, jj] or basin[ii, jj] != basin[ii, jj + 1]:
+                disc_C.append(c0_g[ii])
+                disc_T.append(t0_g[jj])
+    ax2d1.scatter(disc_C, disc_T, s=12, color="#555555", alpha=0.65, label=r"Discordant Boundary Pinch Points ($\tau=2.5\,\mathrm{d}$)")
+    c0_curve = [500.0, 600.0, 700.0, 800.0, 900.0, 1000.0, 1100.0]
+    for tv, col, ls in [(0.0, "#111111", "--"), (2.0, "#1f77b4", "-."), (3.0, "#2ca02c", "-")]:
+        s_crv = [bisect_post_fold_separatrix(cv, tau=tv, k=2, K_R=13000.0, dt=0.5, T_end=900.0, n_iter=11, p=p) for cv in c0_curve]
+        ax2d1.plot(c0_curve, s_crv, marker="o", markersize=4.5, color=col, linestyle=ls, linewidth=2.0, label=rf"Bisected $T_{{\mathrm{{sep}}}}(C_0; \tau={tv:.0f}\,\mathrm{{d}})$")
+    ax2d1.text(830.0, 1730.0, r"$\mathbf{Clearance\;Basin}\;\mathcal{B}(E_{\mathrm{cure}}^*)$", fontsize=9.0, color="#155724")
+    ax2d1.text(500.0, 2550.0, r"$\mathbf{Persistence\;Basin}\;\mathcal{B}(E_{\mathrm{coex}}^{\mathcal{M}_I})$", fontsize=9.0, color="#721c24")
+    ax2d1.set_xlabel(r"Initial Effector Bolus $C_0$ [cells/RVE]")
+    ax2d1.set_ylabel(r"Critical Initial Target Burden $T_0$ [cells/RVE]")
+    ax2d1.set_title(r"(c) 2D $(C_0, T_0)$ Basin Partition, Pinch Cloud & Delay Shift ($K_R=13\mathrm{k}$)")
+    ax2d1.legend(fontsize=7.3, loc="lower left")
+
+    # (d) Two-Sided Normal Perturbation Fate Test T(t) from Bisected Separatrix
+    ax2d2 = fig.add_subplot(2, 2, 4)
+    c_test = 800.0
+    t_sep_0 = bisect_post_fold_separatrix(c_test, tau=2.5, k=2, K_R=13000.0, dt=0.4, T_end=900.0, n_iter=12, p=p)
+    t_span = [0.5 * s_i for s_i in range(901)]
+    for dT_val, col, ls, lbl in [
+        (-80.0, "#1b7837", "-", rf"$\Delta T_0 = -80$ cells $\to E_{{\mathrm{{cure}}}}^*$"),
+        (-25.0, "#2ca02c", "--", rf"$\Delta T_0 = -25$ cells $\to E_{{\mathrm{{cure}}}}^*$"),
+        (-5.0, "#66bd63", ":", rf"$\Delta T_0 = -5$ cells $\to E_{{\mathrm{{cure}}}}^*$"),
+        (+5.0, "#f46d43", ":", rf"$\Delta T_0 = +5$ cells $\to E_{{\mathrm{{coex}}}}^{{\mathcal{{M}}_I}}$"),
+        (+25.0, "#d73027", "--", rf"$\Delta T_0 = +25$ cells $\to E_{{\mathrm{{coex}}}}^{{\mathcal{{M}}_I}}$"),
+        (+80.0, "#a50026", "-", rf"$\Delta T_0 = +80$ cells $\to E_{{\mathrm{{coex}}}}^{{\mathcal{{M}}_I}}$"),
+    ]:
+        z = [t_sep_0 + dT_val, 0.0, 300.0, 0.0, 0.0, c_test]
+        tr_T = [z[0]]
+        for _ in range(900):
+            z = rk4_step(lambda tv, st: rhs_erlang(tv, st, p_pf, tau=2.5, k=2), z, 0.5)
+            tr_T.append(z[0])
+        ax2d2.plot(t_span, tr_T, color=col, linestyle=ls, linewidth=1.9, label=lbl)
+    ax2d2.axhline(e_sad[0], color="#f1c40f", linestyle="-.", linewidth=1.6, label=rf"Saddle Threshold $T_{{\mathrm{{sad}}}}^* = {e_sad[0]:.1f}$")
+    ax2d2.axhline(e_coex[0], color="#721c24", linestyle=":", linewidth=1.4, label=rf"Coexistence Sink $T_{{\mathrm{{coex}}}}^* = {e_coex[0]:.1f}$")
+    ax2d2.set_xlabel(r"Time $t$ [days]")
+    ax2d2.set_ylabel(r"Tumour Burden $T(t)$ [cells/RVE]")
+    ax2d2.set_title(rf"(d) Two-Sided Normal Splitting Around $T_{{\mathrm{{sep}}}}={t_sep_0:.1f}$ ($C_0=800$)")
+    ax2d2.legend(fontsize=7.2, loc="lower left")
+
+    fig.suptitle(r"Paper 1 — 3D & 2D Separatrix Manifold Atlas, Foliation Sheets & Normal Perturbation Splitting", fontsize=13.0, fontweight="bold", y=0.992)
+    fig.tight_layout(rect=[0, 0, 1, 0.965])
+    _save_and_show_atlas(fig, "jmb_fig3_separatrix_manifold_atlas.png", "jmb_fig3_separatrix_manifold_atlas.pdf")
+
+
+def _render_fig4_delay_hopf_prcc_atlas(p, prcc_cached=None):
+    """Dedicated Figure 4 (2x3): Support-Fold Ghost, Non-Adiabatic Delay, Hopf Bifurcation & PRCC Atlas."""
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    fig, axes = plt.subplots(2, 3, figsize=(17.2, 10.2), dpi=195)
+
+    # (a) Slow-Curve Residual g(T; K_R) & Ghost Bottleneck Window W
+    ax = axes[0, 0]
+    T_grid = [400.0 + 5000.0 * i / 160 for i in range(161)]
     for kr_val, lbl, col, ls in [
-        (math.inf, r"$K_R \to \infty$ (Uncompactified Limit: $86.6\;\mathrm{d}$)", "#555555", "--"),
+        (math.inf, r"$K_R \to \infty$ (Uncompactified Limit)", "#555555", "--"),
         (25000.0, r"$K_R = 25{,}000$ (Nominal Ghost: $202.9\;\mathrm{d}$)", "#1f77b4", "-"),
         (15340.09, r"$K_R^{\mathrm{fold}} = 15{,}340.1$ (Support Fold)", "#d62728", "-."),
         (13000.0, r"$K_R = 13{,}000$ (Post-Fold Bistable)", "#2ca02c", ":"),
@@ -3172,31 +4101,63 @@ def generate_jmb_publication_atlases(prcc_cached=None):
     ax.set_ylim(-12.0, 4.2)
     ax.set_xlabel(r"Target Burden $T$ [cells/RVE]")
     ax.set_ylabel(r"Slow Residual $10^3 \cdot g(T; K_R)$ [$\mathrm{d}^{-1}$]")
-    ax.set_title(r"Fig. 1: Support Fold & Slow-River Ghost")
-    ax.legend(fontsize=7.4, loc="lower left")
+    ax.set_title(r"(a) Support Fold & Slow-River Residual $g(T; K_R)$")
+    ax.legend(fontsize=7.3, loc="lower left")
 
-    # Fig 2: Erlang-k & RFDE Hopf Atlas (Variance-Induced Stabilization)
+    # (b) Non-Adiabatic Ghost-Throat Vaulting in (T, C) Phase Projection
     ax = axes[0, 1]
-    atlas = compute_analytical_hopf_atlas(25000.0, p)
-    ks = [2, 3, 4, 8, 16]
-    taus_k = [atlas["Erlang"][k][0][0] for k in ks]
-    ax.plot(ks, taus_k, "o-", color="#1f77b4", linewidth=2.1, markersize=6.5, label=r"Erlang-$k$ Threshold $\tau_{\mathrm{Hopf}}^-(k)$")
-    ax.axhline(atlas["RFDE"]["tau_Hopf"], color="#d62728", linestyle="--", linewidth=1.85,
-               label=r"Discrete RFDE $\tau_{\mathrm{Hopf}}^*(\infty) = 3.805\;\mathrm{d}$")
-    ax.fill_between([1.8, 16.5], [taus_k[0]]*2, [6.2]*2, color="#ff9896", alpha=0.14)
-    ax.text(6.5, 5.15, r"Oscillatory Flare Regime ($\Gamma_\tau$)", fontsize=8.5, color="#b22222")
-    ax.text(6.5, 3.60, r"Asymptotically Stable Sink ($E_{\mathrm{cure}}^*$)", fontsize=8.5, color="#1f77b4")
-    ax.set_xlabel(r"Mitotic Cascade Stages $k$ ($\Pi_{\mathrm{var}} = 1/k$)")
-    ax.set_ylabel(r"Critical Mitotic Delay $\tau_{\mathrm{Hopf}}^-$ [days]")
-    ax.set_title(r"Fig. 2: Variance-Induced Stabilization ($k=1$: $\infty$)")
-    ax.set_ylim(3.45, 5.85)
-    ax.legend(fontsize=7.8, loc="upper right")
+    T_qs = [20.0 + 3850.0 * i / 120 for i in range(121)]
+    C_qs = [solve_RC_given_T(Tv, 25000.0, p)[1] for Tv in T_qs]
+    ax.plot(T_qs, C_qs, "k--", linewidth=1.7, label=r"Quasi-Steady Manifold $C_{\mathrm{qs}}(T)$")
+    ax.axvspan(2300.0, 2850.0, color="#ffbb78", alpha=0.25, label=r"Ghost Throat $W$")
+    for tv, col, lbl in [
+        (0.0, "#7f7f7f", r"$\tau=0\;\mathrm{d}$ ($t_{\mathrm{clear}}=422.9\;\mathrm{d}$)"),
+        (2.0, "#1f77b4", r"$\tau=2\;\mathrm{d}$ ($t_{\mathrm{clear}}=413.5\;\mathrm{d}$)"),
+        (4.0, "#ff7f0e", r"$\tau=4\;\mathrm{d}$ ($t_{\mathrm{clear}}=254.5\;\mathrm{d}$)"),
+        (5.0, "#d62728", r"$\tau=5\;\mathrm{d}$ ($t_{\mathrm{clear}}=191.5\;\mathrm{d}$)"),
+    ]:
+        z = [3200.0, 0.0, 300.0, 0.0, 0.0, 500.0]
+        tr_T, tr_C = [3200.0], [500.0]
+        for _ in range(int(430.0 / 0.25)):
+            z = rk4_step(lambda t_v, st: rhs_erlang(t_v, st, p, tau=tv, k=2), z, 0.25)
+            tr_T.append(z[0])
+            tr_C.append(z[-1])
+        ax.plot(tr_T, tr_C, color=col, linewidth=1.75, label=lbl)
+    ax.set_ylim(80.0, 1450.0)
+    ax.set_xlabel(r"Target Burden $T(t)$ [cells/RVE]")
+    ax.set_ylabel(r"Mature Effectors $C(t)$ [cells/RVE]")
+    ax.set_title(r"(b) Non-Adiabatic Slow-Manifold Detachment")
+    ax.legend(fontsize=7.2, loc="upper right")
 
-    # Fig 3: Supercritical Limit-Cycle Branching & Kuznetsov l_1 < 0 Verification
+    # (c) 2D Remission & Bifurcation Atlas t_clear(tau, K_R)
     ax = axes[0, 2]
+    tau_g = [6.5 * i / 56 for i in range(57)]
+    kr_g = [12500.0 + 22500.0 * j / 56 for j in range(57)]
+    grid_tc, backend_lbl = compute_2d_clearance_grid(tau_g, kr_g, p)
+    grid_arr = np.asarray(grid_tc, dtype=np.float64)
+    im = ax.imshow(grid_arr, origin="lower", aspect="auto", extent=[kr_g[0], kr_g[-1], tau_g[0], tau_g[-1]], cmap="viridis_r")
+    # Overlay hatched persistence/escape mask where remission was not achieved by day 520
+    escape_mask = (grid_arr >= 519.5).astype(np.float64)
+    if np.any(escape_mask > 0.5):
+        ax.contourf(kr_g, tau_g, escape_mask, levels=[0.5, 1.5], colors="none", hatches=["///"], alpha=0.0)
+        ax.contour(kr_g, tau_g, escape_mask, levels=[0.5], colors=["#ff4d4d"], linewidths=1.4, linestyles="--")
+    fig.colorbar(im, ax=ax, label=r"Remission Time $t_{\mathrm{clear}}$ [days]")
+    ax.axvline(15340.09, color="#ff9896", linestyle="--", linewidth=1.8, label=r"$K_R^{\mathrm{fold}} = 15{,}340.1$")
+    hopf_k2 = [compute_analytical_hopf_atlas(kv, p, k_list=(2,))["Erlang"][2][0][0] for kv in kr_g]
+    hopf_inf = [compute_analytical_hopf_atlas(kv, p, k_list=())["RFDE"]["tau_Hopf"] for kv in kr_g]
+    ax.plot(kr_g, hopf_k2, color="white", linewidth=2.0, label=r"$\tau_{\mathrm{Hopf}}^-(2)$")
+    ax.plot(kr_g, hopf_inf, color="#ffdd57", linestyle=":", linewidth=1.9, label=r"$\tau_{\mathrm{Hopf}}^*(\infty)$")
+    ax.set_xticks([15000.0, 20000.0, 25000.0, 30000.0, 35000.0])
+    ax.set_xlabel(r"Regulatory Carrying Capacity $K_R$ [cells/RVE]")
+    ax.set_ylabel(r"Mean Mitotic Delay $\tau$ [days]")
+    ax.set_title(rf"(c) 2D Remission Atlas [{backend_lbl}]")
+    ax.legend(fontsize=7.1, loc="lower right")
+
+    # (d) Supercritical Limit-Cycle Branching & Kuznetsov l_1 < 0 Verification
+    ax = axes[1, 0]
     nf2 = compute_kuznetsov_hopf_normal_form(2, 0, 25000.0, p)
     th2, q2 = nf2["tau_h"], nf2["q"]
-    tau_dense = [th2 + (6.20 - th2) * i / 80.0 for i in range(81)]
+    tau_dense = [th2 + (6.20 - th2) * i / 70.0 for i in range(71)]
     R_s, C_s = solve_RC_given_T(0.0, 25000.0, p)
     c_up = [C_s + 2.0 * abs(q2[-1]) * math.sqrt(-nf2["dRe_dtau"] * (tv - th2) / nf2["Re_c1"]) for tv in tau_dense]
     c_lo = [max(0.0, C_s - 2.0 * abs(q2[-1]) * math.sqrt(-nf2["dRe_dtau"] * (tv - th2) / nf2["Re_c1"])) for tv in tau_dense]
@@ -3210,7 +4171,7 @@ def generate_jmb_publication_atlases(prcc_cached=None):
         sc = min(r0_c, 180.0 / abs(q2[-1]))
         zc = [R_s + 2.0 * sc * q2[0].real, a_s + 2.0 * sc * q2[1].real, a_s + 2.0 * sc * q2[2].real, C_s + 2.0 * sc * q2[3].real]
         dt_c = 0.08 if tv < 5.7 else 0.05
-        n_c = int((5000.0 if tv < 5.7 else 2500.0) / dt_c)
+        n_c = int((4500.0 if tv < 5.7 else 2200.0) / dt_c)
         tc = []
         for s_i in range(n_c):
             zc = rk4_step(
@@ -3227,56 +4188,42 @@ def generate_jmb_publication_atlases(prcc_cached=None):
                 tc.append(zc[3])
         rk_max.append(max(tc))
         rk_min.append(min(tc))
-    ax.plot([3.0, th2], [C_s, C_s], color="#2ca02c", linewidth=2.3, label=r"Stable Cure Sink $E_{\mathrm{cure}}^*$")
+    ax.plot([3.0, th2], [C_s, C_s], color="#2ca02c", linewidth=2.3, label=r"Stable Sink $E_{\mathrm{cure}}^*$")
     ax.plot([th2, 8.4], [C_s, C_s], color="#7f7f7f", linestyle=":", linewidth=1.5, label=r"Unstable Focus ($\tau > \tau_{\mathrm{Hopf}}^-$)")
-    ax.plot(tau_dense, c_up, "--", color="#d62728", linewidth=1.7, label=r"Analytical Kuznetsov $l_1 < 0$ Branch")
+    ax.plot(tau_dense, c_up, "--", color="#d62728", linewidth=1.7, label=r"Kuznetsov $l_1 < 0$ Branch")
     ax.plot(tau_dense, c_lo, "--", color="#d62728", linewidth=1.7)
-    ax.plot([th2] + tau_cyc, [C_s] + rk_max, "o-", color="#1f77b4", markersize=5, linewidth=1.6, zorder=5, label=r"Converged RK4 Cycle $C_{\max}, C_{\min}$")
-    ax.plot([th2] + tau_cyc, [C_s] + rk_min, "o-", color="#1f77b4", markersize=5, linewidth=1.6, zorder=5)
+    ax.plot([th2] + tau_cyc, [C_s] + rk_max, "o-", color="#1f77b4", markersize=4.8, linewidth=1.6, zorder=5, label=r"RK4 Cycle $C_{\max}, C_{\min}$")
+    ax.plot([th2] + tau_cyc, [C_s] + rk_min, "o-", color="#1f77b4", markersize=4.8, linewidth=1.6, zorder=5)
     ax.set_xlabel(r"Mean Mitotic Lag $\tau$ [days] ($k=2$)")
     ax.set_ylabel(r"Effector Extrema $C$ [cells/RVE]")
-    ax.set_title(r"Fig. 3: Supercritical Branching ($\Lambda_T \leq -0.126\;\mathrm{d}^{-1}$)")
-    ax.legend(fontsize=7.5, loc="upper left")
+    ax.set_title(r"(d) Supercritical Hopf Branching ($k=2, \tau_{\mathrm{Hopf}}^- = 5.49\,\mathrm{d}$)")
+    ax.legend(fontsize=7.3, loc="upper left")
 
-    # Fig 4: Non-Adiabatic Slow-Manifold Detachment in (T, C)
-    ax = axes[1, 0]
-    T_qs = [20.0 + 3850.0 * i / 130 for i in range(131)]
-    C_qs = [solve_RC_given_T(Tv, 25000.0, p)[1] for Tv in T_qs]
-    ax.plot(T_qs, C_qs, "k--", linewidth=1.8, label=r"Quasi-Steady Nullcline $C_{\mathrm{qs}}(T)$")
-    ax.axvspan(2300.0, 2850.0, color="#ffbb78", alpha=0.25, label=r"Bottleneck $W$")
-    for tv, col, lbl in [
-        (0.0, "#7f7f7f", r"$\tau=0\;\mathrm{d}$ ($t_{\mathrm{clear}}=422.9\;\mathrm{d}$)"),
-        (2.0, "#1f77b4", r"$\tau=2\;\mathrm{d}$ ($t_{\mathrm{clear}}=413.5\;\mathrm{d}$)"),
-        (4.0, "#ff7f0e", r"$\tau=4\;\mathrm{d}$ ($t_{\mathrm{clear}}=254.5\;\mathrm{d}$)"),
-        (5.0, "#d62728", r"$\tau=5\;\mathrm{d}$ ($t_{\mathrm{clear}}=191.5\;\mathrm{d}$)"),
-    ]:
-        z = [3200.0, 0.0, 300.0, 0.0, 0.0, 500.0]
-        tr_T, tr_C = [3200.0], [500.0]
-        for _ in range(int(430.0 / 0.2)):
-            z = rk4_step(lambda t_v, st: rhs_erlang(t_v, st, p, tau=tv, k=2), z, 0.2)
-            tr_T.append(z[0])
-            tr_C.append(z[-1])
-        ax.plot(tr_T, tr_C, color=col, linewidth=1.8, label=lbl)
-    ax.set_ylim(80.0, 1420.0)
-    ax.set_xlabel(r"Target Burden $T(t)$ [cells/RVE]")
-    ax.set_ylabel(r"Mature Effectors $C(t)$ [cells/RVE]")
-    ax.set_title(r"Fig. 4: Non-Adiabatic Ghost-Throat Vaulting")
-    ax.legend(fontsize=7.4, loc="upper right")
-
-    # Fig 5: Post-Fold Separatrix Deformation T_sep(C_0; tau)
+    # (e) Beyond-Fold Hopf-Assisted Remission T(t) at K_R = 13,000
     ax = axes[1, 1]
-    C0_grid = [600.0, 700.0, 800.0, 900.0, 1000.0, 1100.0]
-    sep0 = [bisect_post_fold_separatrix(c0, tau=0.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=10, p=p) for c0 in C0_grid]
-    sep3 = [bisect_post_fold_separatrix(c0, tau=3.0, k=2, K_R=13000.0, dt=0.5, T_end=1500.0, n_iter=10, p=p) for c0 in C0_grid]
-    ax.plot(C0_grid, sep0, "s--", color="#555555", linewidth=1.85, label=r"Instantaneous $\tau = 0\;\mathrm{d}$")
-    ax.plot(C0_grid, sep3, "o-", color="#2ca02c", linewidth=2.1, label=r"Delayed $\tau = 3\;\mathrm{d},\; k = 2$")
-    ax.fill_between(C0_grid, sep0, sep3, color="#98df8a", alpha=0.38, label=r"Clearance Basin Gain ($+40$ to $+58$ cells)")
-    ax.set_xlabel(r"Initial Effector Bolus $C_0$ [cells/RVE]")
-    ax.set_ylabel(r"Critical Initial Burden $T_{\mathrm{sep}}(C_0)$ [cells/RVE]")
-    ax.set_title(r"Fig. 5: Post-Fold Separatrix Shift ($K_R = 13{,}000 \leq K_R^{\mathrm{fold}}$)")
-    ax.legend(fontsize=7.6, loc="upper right")
+    p_pf = dict(p)
+    p_pf["K_R"] = 13000.0
+    t_bf = [0.5 * i for i in range(1801)]
+    for tv, col, ls, lbl in [
+        (0.0, "#1f77b4", "-", r"$\tau = 0\;\mathrm{d}$ (Coexistence Sink)"),
+        (3.0, "#17becf", "-.", r"$\tau = 3\;\mathrm{d}$ (Damped Focus)"),
+        (3.5, "#111111", "--", r"$\tau = 3.5\;\mathrm{d}$ (Sustained Hopf Cycle)"),
+        (4.0, "#d62728", ":", r"$\tau = 4\;\mathrm{d}$ (Hopf-Assisted Remission!)"),
+    ]:
+        z = [3000.0, 0.0, 430.0, 0.0, 0.0, 800.0]
+        tr_T = [3000.0]
+        for _ in range(1800):
+            z = rk4_step(lambda t_v, st: rhs_erlang(t_v, st, p_pf, tau=tv, k=2), z, 0.5)
+            tr_T.append(z[0])
+        ax.plot(t_bf, tr_T, color=col, linestyle=ls, linewidth=1.85, label=lbl)
+    ax.set_xlim(0.0, 900.0)
+    ax.set_ylim(-150.0, 4050.0)
+    ax.set_xlabel(r"Time $t$ [days]")
+    ax.set_ylabel(r"Tumour Burden $T(t)$ [cells/RVE]")
+    ax.set_title(r"(e) Beyond-Fold Hopf-Assisted Remission ($K_R=13{,}000$)")
+    ax.legend(fontsize=7.3, loc="upper right")
 
-    # Fig 6: Global LHS-PRCC Tornado Comparison
+    # (f) Global LHS-PRCC Tornado Comparison
     ax = axes[1, 2]
     prcc_res = prcc_cached if prcc_cached is not None else run_lhs_prcc_study(N_lhs=240, dt_sim=0.5, seed=20261111, p=p)
     labels_tex = [r"$\mu_t$", r"$\delta_C$", r"$s$", r"$\rho$", r"$\theta$", r"$\mu_r$", r"$K_R$", r"$\tau$", r"$d_a$"]
@@ -3291,123 +4238,57 @@ def generate_jmb_publication_atlases(prcc_cached=None):
     ax.set_yticklabels(labels_tex)
     ax.set_xlim(-1.05, 1.05)
     ax.set_xlabel(r"Partial Rank Correlation Coefficient (PRCC)")
-    ax.set_title(r"Fig. 6: LHS-PRCC Orthogonal Decoupling ($N=240$)")
-    ax.legend(fontsize=7.8, loc="lower left")
+    ax.set_title(r"(f) LHS-PRCC Orthogonal Decoupling ($N=240$)")
+    ax.legend(fontsize=7.6, loc="lower left")
 
-    fig1.tight_layout()
-    png1 = "jmb_figures_1_to_6_publication_atlas.png"
-    pdf1 = "jmb_figures_1_to_6_publication_atlas.pdf"
-    fig1.savefig(png1, dpi=200, bbox_inches="tight")
-    fig1.savefig(pdf1, bbox_inches="tight")
-    plt.show()
-    _display_inline_colab(png1)
-    plt.close(fig1)
+    fig.suptitle(r"Paper 1 — Ghost Bottleneck, Non-Adiabatic Delay, Supercritical Hopf & PRCC Atlas", fontsize=13.0, fontweight="bold", y=0.992)
+    fig.tight_layout(rect=[0, 0, 1, 0.968])
+    _save_and_show_atlas(fig, "jmb_fig4_delay_hopf_prcc_atlas.png", "jmb_fig4_delay_hopf_prcc_atlas.pdf")
 
-    # --------------------------------------------------------------------------
-    # ATLAS 2: 4-PANEL DEEP-DIVE PHASE-SPACE, RFDE CONVERGENCE, & 2D HEATMAP
-    # --------------------------------------------------------------------------
-    fig2, ax2 = plt.subplots(2, 2, figsize=(14.5, 9.8), dpi=190)
 
-    # Panel (a): Untreated {C=0} Endogenous Immunoediting Bistability (Theorem 4)
-    ax = ax2[0, 0]
-    eqs = compute_six_macroscopic_equilibria(p)
-    for T_init, I_init, R_init, col, lbl in [
-        (800.0, 2500.0, 4000.0, "#2ca02c", r"Low Inoculum $\to E_{IR}^*$ Surveillance"),
-        (1600.0, 3500.0, 5000.0, "#1f77b4", r"Moderate Inoculum $\to E_{IR}^*$ Surveillance"),
-        (2800.0, 1500.0, 2000.0, "#d62728", r"High Inoculum $\to E_{\mathrm{esc}}^*$ Escape"),
-        (4200.0, 500.0, 500.0, "#ff7f0e", r"Established Lesion $\to E_{\mathrm{esc}}^*$ Escape"),
-    ]:
-        z = [T_init, I_init, R_init, 0.0]
-        tr_T, tr_I = [T_init], [I_init]
-        for _ in range(int(180.0 / 0.2)):
-            z = rk4_step(lambda tv, st: rhs_4d(tv, st, p), z, 0.2)
-            tr_T.append(z[0])
-            tr_I.append(z[1])
-        ax.plot(tr_T, tr_I, color=col, linewidth=1.8, label=lbl)
-    ax.scatter([eqs["E_IR"][0]], [eqs["E_IR"][1]], color="#2ca02c", s=70, marker="*", zorder=6, label=r"$E_{IR}^*=(0, 8854, 9604, 0)$")
-    ax.scatter([eqs["E_esc"][0]], [eqs["E_esc"][1]], color="#d62728", s=60, marker="X", zorder=6, label=r"$E_{\mathrm{esc}}^*=(5900, 0, 0, 0)$")
-    ax.set_xlabel(r"Untreated Target Burden $T(t)$ [cells/RVE]")
-    ax.set_ylabel(r"Endogenous Lymphocytes $I(t)$ [cells/RVE]")
-    ax.set_title(r"(a) Untreated $\{C=0\}$ Immunoediting Bistability (Thm. 4)")
-    ax.legend(fontsize=7.4, loc="upper right")
+def generate_jmb_publication_atlases(prcc_cached=None):
+    """Generates Paper 1's complete dedicated 6-figure suite (Equilibrium, Perturbation 2A/2B/2C, Separatrix 3, Delay/Hopf/PRCC 4)."""
+    import matplotlib.pyplot as plt
 
-    # Panel (b): Erlang-k -> Discrete RFDE Convergence via Cubic Hermite Method of Steps
-    ax = ax2[0, 1]
-    t_rfde, _, C_rfde = solve_rfde_M00_hermite(tau=3.2, T_end=45.0, dt=0.04, R0=420.0, C0=380.0, p=p)
-    sat_c = (p["delta_C"] ** 2) / (p["delta_C"] ** 2 + p["alpha_r"])
-    for kv, col, ls in [(1, "#8c564b", ":"), (2, "#1f77b4", "-."), (4, "#2ca02c", "--"), (16, "#ff7f0e", "-")]:
-        r_t = kv / 3.2
-        z = [420.0] + [0.0] * kv + [380.0]
-        c_tr = [380.0]
-        for _ in range(len(t_rfde) - 1):
-            def f_m(tv, y):
-                Rv = y[0]
-                Av = y[1:1 + kv]
-                Cv = y[1 + kv]
-                dR = p["mu_r"] * sat_c * Rv - (p["mu_r"] / 25000.0) * Rv * Rv - p["rho"] * Rv * Cv - p["d_r"] * Rv
-                dA = [p["rho"] * Rv * Cv - r_t * Av[0]] + [r_t * Av[j - 1] - r_t * Av[j] for j in range(1, kv)]
-                dC = r_t * Av[-1] - p["d_c"] * Cv - p["theta"] * Cv * Cv
-                return [dR] + dA + [dC]
-            z = rk4_step(f_m, z, 0.04)
-            c_tr.append(z[-1])
-        ax.plot(t_rfde, c_tr, color=col, linestyle=ls, linewidth=1.6, label=rf"Erlang $k={kv}$")
-    ax.plot(t_rfde, C_rfde, color="black", linewidth=2.0, label=r"Discrete RFDE ($k \to \infty$, Hermite)")
-    ax.set_xlabel(r"Time $t$ [days]")
-    ax.set_ylabel(r"Mature Effectors $C(t)$ [cells/RVE]")
-    ax.set_title(r"(b) Monotone Convergence of Erlang-$k$ to Discrete RFDE (Thm. 3)")
-    ax.legend(fontsize=7.8)
+    plt.rcParams.update({
+        "font.family": "serif",
+        "font.size": 9.5,
+        "axes.titlesize": 10.2,
+        "axes.labelsize": 9.2,
+        "figure.facecolor": "white",
+        "axes.facecolor": "white",
+        "axes.grid": True,
+        "grid.alpha": 0.25,
+    })
 
-    # Panel (c): Two-Parameter Support Fold Locus in (mu_t, K_R) Space
-    ax = ax2[1, 0]
-    mu_vals = [0.138 + 0.024 * i / 28 for i in range(29)]
-    kr_fold_curve = []
-    valid_mu = []
-    for mv in mu_vals:
-        pm = dict(p)
-        pm["mu_t"] = mv
-        kf, _, _, _ = find_KR_fold(pm)
-        if not math.isinf(kf) and kf <= 60000.0:
-            valid_mu.append(mv)
-            kr_fold_curve.append(kf)
-    ax.plot(valid_mu, kr_fold_curve, color="#d62728", linewidth=2.2, label=r"Support Fold $\Gamma_{\mathrm{fold}}(\mu_t, K_R) = 0$")
-    ax.scatter([0.1510], [25000.0], color="#1f77b4", s=65, zorder=5, label=r"Nominal Baseline ($\mu_t=0.151, K_R=25{,}000$)")
-    ax.scatter([0.1510], [15340.09], color="#d62728", s=65, marker="D", zorder=5, label=r"Critical Fold ($K_R^{\mathrm{fold}}=15{,}340.1$)")
-    ax.set_ylim(8000.0, 45000.0)
-    ax.set_xlabel(r"Target Proliferation Rate $\mu_t$ [$\mathrm{d}^{-1}$]")
-    ax.set_ylabel(r"Regulatory Carrying Capacity $K_R$ [cells/RVE]")
-    ax.set_title(r"(c) Two-Parameter Support Fold Locus in $(\mu_t, K_R)$")
-    ax.legend(fontsize=7.6, loc="upper left")
+    p = dict(P_NOM_JMB)
+    t_all = time.time()
 
-    # Panel (d): 2D Clearance-Time Surface t_clear(tau, K_R) with Hopf & Fold Overlays
-    ax = ax2[1, 1]
-    tau_g = [6.5 * i / 32 for i in range(33)]
-    kr_g = [13500.0 + 21500.0 * j / 32 for j in range(33)]
-    grid_tc, backend_lbl = compute_2d_clearance_grid(tau_g, kr_g, p)
-    im = ax.imshow(
-        grid_tc,
-        origin="lower",
-        aspect="auto",
-        extent=[kr_g[0], kr_g[-1], tau_g[0], tau_g[-1]],
-        cmap="viridis_r",
-    )
-    fig2.colorbar(im, ax=ax, label=r"Remission Time $t_{\mathrm{clear}}$ [days]")
-    ax.axvline(15340.09, color="#ff9896", linestyle="--", linewidth=1.8, label=r"$K_R^{\mathrm{fold}} = 15{,}340.1$")
-    hopf_k2 = [compute_analytical_hopf_atlas(kv, p, k_list=(2,))["Erlang"][2][0][0] for kv in kr_g]
-    hopf_inf = [compute_analytical_hopf_atlas(kv, p, k_list=())["RFDE"]["tau_Hopf"] for kv in kr_g]
-    ax.plot(kr_g, hopf_k2, color="white", linewidth=2.0, label=r"$\tau_{\mathrm{Hopf}}^-(2)$ Curve")
-    ax.plot(kr_g, hopf_inf, color="#ffdd57", linestyle=":", linewidth=1.9, label=r"$\tau_{\mathrm{Hopf}}^*(\infty)$ RFDE Curve")
-    ax.set_xlabel(r"Regulatory Carrying Capacity $K_R$ [cells/RVE]")
-    ax.set_ylabel(r"Mean Mitotic Delay $\tau$ [days]")
-    ax.set_title(rf"(d) 2D Remission & Bifurcation Atlas [{backend_lbl}]")
-    ax.legend(fontsize=7.5, loc="lower right")
+    print("-> Rendering Figure 1: Dedicated Equilibrium Computation & Verification (2x2)...")
+    _render_fig1_equilibrium_computation(p)
 
-    fig2.tight_layout()
-    png2 = "jmb_phase_portraits_and_2d_regime_atlas.png"
-    fig2.savefig(png2, dpi=190, bbox_inches="tight")
-    plt.show()
-    _display_inline_colab(png2)
-    plt.close(fig2)
-    print(f"\n[Figures Exported] {png1}, {pdf1}, and {png2}")
+    print("-> Rendering Figure 2A: 1D Single-Parameter Perturbation Thresholds (4x4 All 16 Params)...")
+    _render_fig2a_1d_parameter_perturbation(p)
+
+    print("-> Rendering Figure 2B: 2D Pairwise Combinatorial Perturbation Matrix (28 Graphs)...")
+    _render_fig2b_pairwise_combinatorial(p)
+
+    print("-> Rendering Figure 2C: Local State-Space Perturbations Around Equilibria (1x3)...")
+    _render_fig2c_local_state_perturbation(p)
+
+    print("-> Rendering Figure 3: 3D & 2D Separatrix Manifold Atlas & Foliation Sheets (2x2)...")
+    _render_fig3_separatrix_manifold_atlas(p)
+
+    print("-> Rendering Figure 4: Delay, Support-Fold, Hopf Bifurcation & PRCC Atlas (2x3)...")
+    _render_fig4_delay_hopf_prcc_atlas(p, prcc_cached=prcc_cached)
+
+    print(f"\n[Figures Exported in {time.time() - t_all:.1f}s]")
+    print("  - jmb_fig1_equilibrium_computation.{png,pdf}")
+    print("  - jmb_fig2a_1d_parameter_perturbation.{png,pdf}")
+    print("  - jmb_fig2b_pairwise_combinatorial_perturbation.{png,pdf}")
+    print("  - jmb_fig2c_local_state_perturbation.{png,pdf}")
+    print("  - jmb_fig3_separatrix_manifold_atlas.{png,pdf}")
+    print("  - jmb_fig4_delay_hopf_prcc_atlas.{png,pdf}")
 
 
 # ==============================================================================
@@ -3603,11 +4484,11 @@ if __name__ == "__main__":
         try:
             import matplotlib.pyplot as _plt  # noqa: F401
             print("\n" + "=" * 96)
-            print("STAGE 3: RENDERING SPRINGER JMB PUBLICATION FIGURES (FIGURES 1-6 + 4-PANEL DEEP-DIVE ATLAS)")
+            print("STAGE 3: RENDERING PAPER 1 DEDICATED EQUILIBRIUM, PERTURBATION, SEPARATRIX & BIFURCATION FIGURES")
             print("=" * 96)
             generate_jmb_publication_atlases(prcc_cached=prcc_data)
         except ImportError:
-            print("\n[Note] Matplotlib not installed in local shell; upload to Google Colab to render Figures 1-6.")
+            print("\n[Note] Matplotlib not installed in local shell; upload to Google Colab to render Figures 1-4.")
 
         if in_ipynb:
             try:

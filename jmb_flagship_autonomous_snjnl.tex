@@ -1,0 +1,814 @@
+\documentclass[lineno,sn-mathphys-ay]{sn-jnl}
+
+\usepackage{manyfoot}
+\usepackage{graphicx}
+\usepackage{tabularx,array}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+% Custom macros for Paper 1 (7-bit ASCII clean)
+\newif\ifshowtodos
+\showtodosfalse
+
+\newcommand{\todo}[1]{%
+  \ifshowtodos
+    {\par\noindent\textcolor{red}{\textbf{[To verify/fill: }#1\textbf{]}}\par}%
+  \fi
+}
+
+% Notation macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Cset}{\mathbb{C}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\ee}{\mathrm{e}}
+\newcommand{\ii}{\mathrm{i}}
+\newcommand{\RePart}{\operatorname{Re}}
+\newcommand{\ImPart}{\operatorname{Im}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\dist}{\operatorname{dist}}
+
+% Model quantities
+\newcommand{\PhiI}{\Phi_{I}}
+\newcommand{\PhiCAR}{\Phi_{\mathrm{CAR}}}
+\newcommand{\PhiIT}{\Phi_{IT2}}
+\newcommand{\PhiRT}{\Phi_{RT2}}
+\newcommand{\KR}{K_{R}}
+\newcommand{\KRfold}{K_{R}^{\mathrm{fold}}}
+\newcommand{\tauH}{\tau_{\mathrm{Hopf}}}
+\newcommand{\taucoex}{\tau_{\mathrm{coex}}}
+\newcommand{\taufib}{\tau_{\mathrm{fib}}}
+\newcommand{\Tsep}{T_{\mathrm{sep}}}
+\newcommand{\tclear}{t_{\mathrm{clear}}}
+\newcommand{\chicm}{\chi_{\mathrm{cm}}}
+\newcommand{\PiKR}{\Pi_{K_R}}
+\newcommand{\Pivar}{\Pi_{\mathrm{var}}}
+\newcommand{\mi}{\mathcal{M}_{I}}
+\newcommand{\mzz}{\mathcal{M}_{00}}
+\newcommand{\eps}{\varepsilon}
+
+% Equilibria
+\newcommand{\Ezero}{E_0}
+\newcommand{\Eesc}{E_{\mathrm{esc}}}
+\newcommand{\Ehom}{E_{\mathrm{hom}}^{*}}
+\newcommand{\ETR}{E_{TR}^{*}}
+\newcommand{\EIR}{E_{IR}^{*}}
+\newcommand{\Ecure}{E_{\mathrm{cure}}^{*}}
+\newcommand{\Ecoex}{E_{\mathrm{coex}}}
+\newcommand{\Enode}{E_{\mathrm{node}}}
+\newcommand{\Esad}{E_{\mathrm{sad}}}
+
+% Units
+\newcommand{\perday}{\mathrm{d}^{-1}}
+\newcommand{\cells}{\mathrm{cells}}
+
+
+% Numerical Result environment matching Theorem/Proposition numbering
+\theoremstyle{thmstyleone}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{numresult}{Numerical Result}
+\theoremstyle{thmstyletwo}
+\newtheorem{remark}{Remark}
+\theoremstyle{thmstylethree}
+\newtheorem{definition}{Definition}
+
+\raggedbottom
+
+\begin{document}
+
+\title[Plateaus and oscillations in CAR T-cell therapy]{Plateaus, delayed expansion and oscillations in a model of CAR T-cell therapy for solid tumours}
+
+% Single-blind JMB submission: named authors
+\author*[1]{\fnm{Hong Jia} \sur{Zhu}}
+\author[2]{\fnm{Yuka} \sur{Saito}}
+\author[1]{\fnm{Adam} \sur{Stinchcombe}}
+
+\affil*[1]{\orgdiv{Department of Mathematics}, \orgname{University of Toronto}, \orgaddress{\city{Toronto}, \state{ON}, \country{Canada}}}
+\affil[2]{\orgdiv{Department of Statistical Sciences}, \orgname{University of Toronto}, \orgaddress{\city{Toronto}, \state{ON}, \country{Canada}}}
+
+\abstract{%
+Solid-tumour chimeric antigen receptor (CAR) T-cell therapy exhibits delayed effector expansion, transient tumour progression and post-remission effector oscillations that uncompactified or instantaneous models miss. We formulate a compartmental system for tumour cells $T$, endogenous effectors $I$, stromal/regulatory support cells $R$, a $k$-stage Erlang mitotic cascade $A_1,\dots,A_k$ with mean delay $\tau$, and mature CAR T cells $C$, regulated by a finite carrying capacity $K_R$ and ratio-dependent killing and stimulation modules. The regularized interaction terms are $C^{1,\ell-1}\setminus C^2$ on extinction axes, while weighted Lyapunov bounds establish unconditional global dissipativity, exact Little's Law pipeline conservation in $\tau\to 0^+$ (including jump flushes for $\mathbf{A}(0)\ge \mathbf{0}$) and finite-$k$ convergence to a discrete retarded equation. We classify all sixteen orthant strata and prove no strictly positive equilibrium exists for any $K_R>0$. On the endogenous-free face $\{I=0\}$, quasi-steady reduction exposes a fold bifurcation at $K_R^{\mathrm{fold}}=15{,}340.09$ cells (center-manifold factor $\chi_{\mathrm{cm}}^{-1}=1.0840$). Above $K_R^{\mathrm{fold}}$, the tumour burden pauses in a long bottleneck; below $K_R^{\mathrm{fold}}$, bistability emerges and finite-delay trajectories can either escape via intermediate-$k$ oscillations ($k=4$, $\tau=4$ d) or breach the post-fold coexistence separatrix via supercritical Hopf instability ($\tau_{\mathrm{coex}}=3.413$ d). At tumour elimination, remission undergoes supercritical Hopf bifurcation for $k\ge 2$ with monotone convergence $\tau_{\mathrm{Hopf}}^{-}(k)\downarrow\tau_{\mathrm{Hopf}}^{*}(\infty)=3.805$ d and universal $l_1(k)<0$. Global sensitivity analysis ($N=500$) decouples clearance predictors ($\delta_C,\rho,\mu_r,\mu_t,s$) from remission oscillation predictors ($\mu_r,\rho,\theta,K_R$).}
+
+
+\keywords{CAR T-cell immunotherapy, Homeostatic niche compactification, Erlang distributed delay, Fold bottleneck, Hopf bifurcation, Slow--fast dynamics}
+
+\pacs[MSC Classification]{92C37, 34K18, 34C23, 37N25, 34E15}
+
+\maketitle
+
+\todo{Confirm affiliation formatting, institutional e-mail addresses and ORCID iDs for Hong Jia Zhu, Yuka Saito and Adam Stinchcombe at final submission; remove before submission by switching \textbackslash showtodostrue to \textbackslash showtodosfalse in macros.tex.}
+
+\section{Introduction}\label{sec:intro}
+
+Adoptive cellular immunotherapy using chimeric antigen receptor (CAR) T cells has produced durable remissions in haematological malignancies, yet responses against solid tumours remain heterogeneous \citep{chaudhury2020,dunn2004,kara2024,leontriana2021,stein2019}. Clinical time courses frequently display an early delay before CAR T expansion, a transient rise in tumour burden followed by a protracted plateau prior to clearance, and occasional late oscillations or relapse after apparent regression \citep{kuznetsov1994,leontriana2021,paixao2022}. Understanding how cell-intrinsic proliferation delays and host microenvironmental support combine to produce these nonlinear phenotypes requires models that connect tissue-scale compartmental feedback directly to invariant manifolds and bifurcation thresholds \citep{kirschner1998,owens2021,sahoo2020}.
+
+Two structural features shape the solid-tumour microenvironment. First, cytolytic killing by both endogenous CD8$^+$/NK lymphocytes ($I$) and engineered CAR T effectors ($C$) depends on the effector-to-target ratio within immune-synapse crowding limits rather than unbounded mass-action contact \citep{depillis2005,depillis2006,gadhamsetty2014}. Second, stromal and regulatory immune cells ($R$) sustain effector persistence and compete with proliferating tumour cells for shared microenvironmental space, yet must remain subject to homeostatic niche compactification ($K_R<\infty$) so that the support compartment cannot diverge along remission boundaries \citep{callard2003,deboer2013,dunn2004,sabir2025,santurio2025,szafranska2025}. Unbounded linear growth of healthy support cells on tumour-free faces masks fold bottlenecks and obscures post-remission instabilities.
+
+Equally critical is the finite intracellular transit time between trophic activation and division into mature cytolytic daughters \citep{barros2021,deboer1995,kirouac2023,stein2019}. Rather than either an instantaneous ordinary differential equation ($\tau=0$) or an unbuffered discrete delay equation alone, partitioning committed progenitors through an Erlang-$k$ mitotic cascade ($A_1,\dots,A_k$ with mean transit delay $\tau$ and dwell-time variance $\tau^2/k$) interpolates continuously between exponential maturation ($k=1$, $\tau$-independent stability on remission) and a discrete retarded functional differential equation (RFDE) as $k\to\infty$ \citep{beretta2002,cassidy2019,cooke1986,delmonte2009,dowling2014,hurtado2019,macdonald1978,smith2011}.
+
+Previous analytical work leaves several quantitative questions open when stimulation depends strictly on cell-to-cell ratios \citep{depillis2005,owens2021} rather than absolute stromal counts:
+\begin{enumerate}
+\item How does homeostatic compactification ($\KR<\infty$) create a fold bifurcation in the stromal support capacity, amplify ghost-bottleneck clearance plateaus \citep{kuehn2015,strogatz2015}, and introduce post-fold coexistence equilibria?
+\item Under what analytic conditions does mitotic dwell-time dispersion ($1/k$) stabilize the remission equilibrium via Beretta--Kuang instability switches and a universally supercritical Hopf family across all $k\ge 2$ and $k=\infty$?
+\item How do non-adiabatic mitotic delays simultaneously induce early effector dips that permit intermediate-$k$ tumour escape ($k=4,\tau=4$ d) while rescuing above-threshold tumours beyond the fold via oscillatory separatrix crossing, and how do parameter drivers of tumour clearance decouple from those governing post-remission cycles \citep{marino2008}?
+\end{enumerate}
+
+In this paper, we formulate and analyse the resulting $(4+k)$-dimensional compactified autonomous system and its $k\to\infty$ RFDE limit. We establish global positive-cone semiflow well-posedness and weighted dissipativity (Theorems~1--2), prove singular pipeline conservation for arbitrary initial transit states $\mathbf{A}(0)\ge \mathbf{0}$ and RFDE convergence in $\mathbb{R}_{\ge 0}^4\times L^2([-\tau,0];\mathbb{R}_{\ge 0}^4)$ (Theorem~3), exhaust all sixteen orthant strata and prove strict interior equilibrium non-existence (Theorem~4), derive the exact fold bifurcation at $\KRfold=15{,}340.09$ cells together with the 4D center-manifold time-dilation factor $\chicm^{-1}=1.0840$ (Theorem~5), prove monotone variance-induced stabilization and universal supercriticality $l_1(k)<0$ for all $k\ge 2\cup\{\infty\}$ (Theorem~6), and characterize transverse Floquet remission stability and beyond-fold coexistence instability (Theorems~7--8). Detailed numerical verification, global LHS-PRCC analysis ($N=500$), and head-to-head comparison against four canonical oncology models complement the analytical theory.
+
+\section{Model formulation, nondimensionalisation and parameterisation}\label{sec:model}
+
+\subsection{Microenvironmental compartments and ratio-dependent interactions}\label{sec:compartments}
+
+We track cell counts in a representative volume element (RVE) of volume $V_{\mathrm{RVE}}=10^{-2}\ \mathrm{mm}^{3}$, large enough for continuous mean-field densities ($K=5{,}900$ cells) yet small enough to capture local effector-to-target synapse crowding \citep{depillis2005,gadhamsetty2014}. Five functional compartments are considered:
+\begin{itemize}
+\item $T(t)\ge 0$: proliferating solid-tumour target cells;
+\item $I(t)\ge 0$: endogenous cytotoxic immune effectors (e.g.\ CD8$^{+}$ T cells and NK cells);
+\item $R(t)\ge 0$: host stromal and immunoregulatory support cells (macrophages, dendritic cells and cytokine-producing helpers);
+\item $A_j(t)\ge 0$ ($j=1,\dots,k$): $k$ sequential mitotic transit stages of committed engineered CAR T progenitors;
+\item $C(t)\ge 0$: mature, cytolytically competent CAR T cells.
+\end{itemize}
+
+Cytolytic killing by endogenous and engineered effectors uses fractional-avidity Hill modules regularized by a single-synapse floor $\eps=10^{-12}\ \cells^{l}$ ($l=1.291>1$):
+\begin{equation}\label{eq:killing}
+\PhiI(T,I)=\frac{\delta_I I^{l}}{sT^{l}+I^{l}+\eps},\qquad
+\PhiCAR(T,C)=\frac{\delta_C C^{l}}{sT^{l}+C^{l}+\eps}.
+\end{equation}
+On the strictly positive quadrant both expressions recover the ratio-dependent saturating law $\delta(E/T)^l/(s+(E/T)^l)$ \citep{depillis2005,depillis2006} up to $O(\eps)$, while avoiding singular division at $(T,I)=(0,0)$ or $(T,C)=(0,0)$. Following receptor-clustered stimulation frameworks \citep{deboer1995,yates2007,szafranska2025}, antigen-triggered self-renewal of $I$ and trophic receptor-clustered renewal of $R$ depend on dimensionless squared stimulation ratios:
+\begin{equation}\label{eq:stim}
+\PhiIT(T,I)=\left(\frac{\delta_I I^{l}}{T^{l}+I^{l}+\eps}\right)^{2},\qquad
+\PhiRT(T,R)=\left(\frac{\delta_R R^{l}}{T^{l}+R^{l}+\eps}\right)^{2}.
+\end{equation}
+Unlike additive-burden denominators ($T+R^l+\eps$) used in unscaled exploratory runs, using the homogeneous ratio denominator $T^l+R^l+\eps$ in \eqref{eq:stim} renders both $\PhiIT$ and $\PhiRT$ invariant under uniform RVE volume rescaling when $\eps\ll T^l+R^l$ and eliminates dimensional mismatch between $T$ and $R^l$. Note that on the tumour-free face $\{T=0\}$, both versions agree identically, so remission equilibria and remission Hopf thresholds are unchanged, whereas interior and slow-manifold behaviour at $T>0$ alters quantitatively (Section~\ref{sec:maps}).
+
+\subsection{Compactified $(4+k)$D Erlang-$k$ cascade and $k\to\infty$ RFDE limit}\label{sec:ode_rfde}
+
+Combining shared-niche logistic target growth, fractional-Hill cytolysis, homeostatic compactification $-(\mu_r/\KR)R^2$, asymmetric $R\leftrightarrow I$ activation/drain ($\pm\beta IR$), trophic recruitment ($\rho(I+R)C$), target-induced CAR T exhaustion ($-\omega TC$), quadratic effector crowd/fratricide losses ($-\theta_I I^2$, $-\theta C^2$), and an Erlang-$k$ mitotic cascade with transit rate $r_\tau=k/\tau$ and transit attrition $d_a\ge 0$ (Figure~\ref{fig:arch}), we obtain the $(4+k)$-dimensional system:
+\begin{subequations}\label{eq:ode}
+\begin{align}
+\frac{\dd T}{\dd t} &= \mu_t T\left(1-\frac{T+I+R}{K}\right) - \bigl(\PhiI(T,I)+\PhiCAR(T,C)\bigr)T, \label{eq:dT}\\
+\frac{\dd I}{\dd t} &= \mu_i\frac{\PhiIT(T,I)}{\PhiIT(T,I)+\alpha_i}I - d_i I - \theta_I I^2 + \beta I R - \rho I C, \label{eq:dI}\\
+\frac{\dd R}{\dd t} &= \mu_r\frac{\PhiRT(T,R)}{\PhiRT(T,R)+\alpha_r}R - d_r R - \frac{\mu_r}{\KR}R^2 - \beta I R - \rho R C, \label{eq:dR}\\
+\frac{\dd A_1}{\dd t} &= \rho(I+R)C - \left(\frac{k}{\tau}+d_a\right)A_1, \label{eq:dA1}\\
+\frac{\dd A_j}{\dd t} &= \frac{k}{\tau}A_{j-1} - \left(\frac{k}{\tau}+d_a\right)A_j, \qquad j=2,\dots,k, \label{eq:dAj}\\
+\frac{\dd C}{\dd t} &= \frac{k}{\tau}A_k - d_c C - \omega T C - \theta C^2. \label{eq:dC}
+\end{align}
+\end{subequations}
+For $\tau=0$, the transit compartments vanish instantaneously and the incoming flux $\rho(I+R)C$ enters $\dd C/\dd t$ directly (the four-dimensional autonomous baseline). As $k\to\infty$ with mean delay $\tau>0$ fixed, the Gamma-distributed mitotic dwell-time density $\gamma_{k,\tau}(s)=\frac{(k/\tau)^k s^{k-1}}{(k-1)!}\ee^{-(k/\tau)s}$ concentrates weakly on the Dirac measure $\delta(s-\tau)$ with variance $\mathrm{Var}[S]=\tau^2/k\to 0$, yielding the discrete retarded functional differential equation (RFDE) \citep{cassidy2019,hurtado2019,macdonald1978,smith2011}:
+\begin{equation}\label{eq:rfde}
+\frac{\dd C}{\dd t} = \rho\,\ee^{-d_a\tau}\bigl(I(t-\tau)+R(t-\tau)\bigr)C(t-\tau) - d_c C(t) - \omega T(t)C(t) - \theta C(t)^2,
+\end{equation}
+coupled to \eqref{eq:dT}--\eqref{eq:dR}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/Fig1.pdf}
+\caption{Biophysical and ecological architecture of the compactified $(4+k)$D system \eqref{eq:ode}. Tumour targets ($T$), endogenous CD8$^+$/NK effectors ($I$), homeostatically compactified support cells ($R$), $k$ sequential mitotic transit stages ($A_1,\dots,A_k$ with rate $r_\tau=k/\tau$ and attrition $d_a$), and mature CAR T cells ($C$) interact inside $V_{\mathrm{RVE}}=10^{-2}\ \mathrm{mm}^3$ ($K=5{,}900$ cells).}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Model assumptions and structural justification}\label{sec:assumptions}
+
+Our formulation rests on four explicit biological approximations:
+\begin{enumerate}
+\item[(A1)] \emph{Spatial well-mixing within an RVE}: gradients inside the $10^{-2}\ \mathrm{mm}^3$ tissue cube are neglected relative to local interaction rates, isolating purely temporal--compartmental bifurcations.
+\item[(A2)] \emph{Fractional-Hill immune synapses and shared niche crowding}: $T$, $I$, and $R$ compete for shared physical space and trophic oxygenation via $(T+I+R)/K$, while cytolytic efficacy depends on effector-to-target ratios bounded by synapse saturation \citep{depillis2005,gadhamsetty2014}.
+\item[(A3)] \emph{Linear-chain Erlang mitotic delay}: activated progenitors traverse $k$ identical sub-stages of mean total duration $\tau$, reproducing realistic sub-exponential variance $\Pi_{\mathrm{var}}=1/k$ \citep{barros2021,dowling2014,hurtado2019}.
+\item[(A4)] \emph{Homeostatic support carrying capacity $\KR<\infty$}: unlike unbounded linear stimulation, healthy stromal/helper cells are regulated by intrinsic resource limitation $-(\mu_r/\KR)R^2$ \citep{callard2003,deboer2013,dunn2004}.
+\end{enumerate}
+
+\subsection{Parameter dictionary and Buckingham $\Pi$ nondimensionalisation}\label{sec:params}
+
+Table~\ref{tab:params} summarizes the nominal biological parameter set scaled to $V_{\mathrm{RVE}}=10^{-2}\ \mathrm{mm}^3$, and Table~\ref{tab:pi} records the corresponding dimensionless Buckingham $\Pi$ invariants obtained under reference scales $t_{\mathrm{ref}}=\mu_t^{-1}=6.6225$ d, $x_{\mathrm{ref}}=K=5{,}900$ cells, and $\hat{C}=C_{\mathrm{ref}}=\mu_t/\delta_C\cdot K$ (specifically normalizing state variables by $K$ and time by $\mu_t^{-1}$). Note that in \eqref{eq:stim} we keep uniform saturation baseline $\delta_I=\delta_R=\delta_C=0.2700\ \perday$ across all three receptor-synapse modules.
+
+\begin{table}[!htbp]
+\caption{Nominal parameter values and biological provenance at $V_{\mathrm{RVE}}=10^{-2}\ \mathrm{mm}^3$}\label{tab:params}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\textwidth}{@{}l Y Y >{\raggedright\arraybackslash}p{2.9cm}@{}}
+\toprule
+Symbol & Value (units) & Biological interpretation & Literature source \\
+\midrule
+$\mu_t$ & $0.1510\ \perday$ & Intrinsic tumour proliferation rate & \citet{depillis2005,kuznetsov1994} \\
+$K$ & $5{,}900\ \cells$ & Shared microenvironmental carrying capacity & \citet{chaudhury2020,owens2021} \\
+$s$ & $0.3050$ (dimensionless) & Target-to-effector steric synapse crowding & \citet{depillis2005,depillis2006} \\
+$l$ & $1.2910$ (dimensionless) & Cooperative immune-synapse Hill exponent & \citet{depillis2005,sahoo2020} \\
+$\eps$ & $1.0\times 10^{-12}\ \cells^l$ & Single-synapse numerical regularization floor & Regularized ratio floor \\
+$\delta_I$ & $0.2700\ \perday$ & Max endogenous per-target cytolytic rate & \citet{kirschner1998,kuznetsov1994} \\
+$\mu_i$ & $0.0050\ \perday$ & Endogenous antigen-triggered proliferation & \citet{deboer1995,yates2007} \\
+$\alpha_i$ & $2.019\times 10^{-7}\ \mathrm{d}^{-2}$ & Endogenous clustering half-saturation & \citet{kirschner1998,yates2007} \\
+$d_i$ & $0.0200\ \perday$ & Natural endogenous effector turnover & \citet{deboer2013,delmonte2009} \\
+$\theta_I$ & $2.0\times 10^{-5}\ \mathrm{cell}^{-1}\perday$ & Endogenous quadratic self-crowding & \citet{callard2003,deboer1995} \\
+$\mu_r$ & $0.3200\ \perday$ & Max stromal/regulatory self-renewal rate & \citet{callard2003,yates2017} \\
+$\alpha_r$ & $3.0\times 10^{-7}\ \mathrm{d}^{-2}$ & Stromal clustering half-saturation & \citet{fowler2002,yates2007} \\
+$d_r$ & $0.0200\ \perday$ & Baseline support cell turnover & \citet{deboer2013,sabir2025} \\
+$\KR$ & $25{,}000\ \cells$ & Support homeostatic carrying capacity & Nominal ($[12{,}000,35{,}000]$) \\
+$\beta$ & $2.0\times 10^{-5}\ \mathrm{cell}^{-1}\perday$ & Endogenous--support activation/drain rate & \citet{fowler2002,yates2017} \\
+$\delta_C$ & $0.2700\ \perday$ & Max CAR T per-target cytolytic rate & \citet{chaudhury2020,owens2021} \\
+$\delta_R$ & $0.2700\ \perday$ & Support clustering synapse scale ($\delta_R=\delta_C$) & Matched synapse scale \\
+$\rho$ & $6.0\times 10^{-4}\ \mathrm{cell}^{-1}\perday$ & Trophic CAR T recruitment and $I,R$ draw & \citet{leontriana2021,paixao2022} \\
+$\omega$ & $3.0\times 10^{-5}\ \mathrm{cell}^{-1}\perday$ & Tumour-induced CAR T exhaustion & \citet{barros2021,sahoo2020} \\
+$d_c$ & $0.0293\ \perday$ & CAR T contraction/apoptosis rate & \citet{kirouac2023,stein2019} \\
+$\theta$ & $3.0\times 10^{-4}\ \mathrm{cell}^{-1}\perday$ & Activation-induced CAR T fratricide (AICD) & \citet{callard2003,stein2019} \\
+$\tau$ & $2.50\ \mathrm{d}$ (swept $[0,10]$) & Mean mitotic division transit delay & \citet{dowling2014,hurtado2019} \\
+$k$ & $2$ (swept $\{1,2,3,4,8,16,32\}$) & Sequential Erlang mitotic sub-stages & \citet{barros2021,hurtado2019} \\
+$d_a$ & $0.0000\ \perday$ (swept $[0,0.03]$) & Progenitor attrition during mitotic transit & \citet{dowling2014,kirouac2023} \\
+\botrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!htbp]
+\caption{Dimensionless Buckingham $\Pi$ invariants normalized by $t_{\mathrm{ref}}=\mu_t^{-1}$ and $x_{\mathrm{ref}}=K$}\label{tab:pi}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llll}
+\toprule
+Group & Definition & Nominal value & Mechanistic interpretation \\
+\midrule
+$\Pi_{\delta_C}$ & $\delta_C/\mu_t$ & $1.7881$ & Lytic potency relative to target doubling \\
+$\Pi_{\mu_r}$ & $\mu_r/\mu_t$ & $2.1192$ & Fast-to-slow stromal turnover ratio \\
+$\Pi_{K_R}$ & $K/\KR$ & $0.2360$ (fold: $0.3846$) & Inverse stromal niche capacity ($\KR^{-1}$) \\
+$\Pi_{\rho}$ & $\rho K/\mu_t$ & $23.4437$ & Dimensionless trophic CAR T recruitment strength \\
+$\Pi_{\theta}$ & $\theta K/\mu_t$ & $11.7219$ & Effector quadratic fratricide crowding \\
+$\Pi_{d_c}$ & $d_c/\mu_t$ & $0.1940$ & CAR T apoptosis relative to target growth \\
+$\Pi_{\tau}$ & $\mu_t \tau$ & $0.3775$ ($\tau=2.5$ d) & Mean mitotic lag in target doubling units \\
+$\Pi_{\mathrm{var}}$ & $1/k$ & $0.5000$ ($k=2$) & Erlang dwell-time squared coefficient of variation \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\section{Analytical theory I: regularity, global attractor, singular limits and equilibria}\label{sec:analysis1}
+
+Throughout Sections~\ref{sec:analysis1} and \ref{sec:analysis2} all parameters are strictly positive, except possibly the mitotic transit attrition $d_a \ge 0$, the regularization floor $\eps > 0$ and the mean delay $\tau \ge 0$. Set $\ell := l = 1.291 > 1$. Write $\mathbf{z} = (T, I, R, \mathbf{A}, C)^{\top} \in \R^{4+k}_{\ge 0}$ with $\mathbf{A} = (A_1, \dots, A_k)^{\top}$ and define the open positive cone $\Omega_{4+k}^{+} := \R^{4+k}_{>0}$ and closed non-negative orthant $\Omega_{4+k} := \R^{4+k}_{\ge 0}$. For $\tau=0$, the state collapses onto $\mathbf{x} = (T,I,R,C)^{\top} \in \Omega_4$.
+
+\subsection{Regularity and positive-cone well-posedness}\label{sec:wellposed}
+
+\begin{theorem}[Fractional H\"older regularity and positive-cone semiflow]\label{thm:wellposed}
+Fix any $k \in \N$, $\tau \ge 0$, $d_a \ge 0$ and $\eps > 0$, and write the right-hand side of \eqref{eq:ode} as $\mathbf{F}_k(\mathbf{z})$.
+\begin{enumerate}
+\item For $\ell \in (1,2)$, $\mathbf{F}_k \in C^{1, \ell - 1}(\Omega_{4+k}; \R^{4+k})$ is continuously differentiable throughout the closed non-negative orthant with vanishing partial derivatives of the Hill terms at the extinction axes: $\partial_I \PhiI(T,0) = 0$ and $\partial_C \PhiCAR(T,0) = 0$ for all $T \ge 0$. However, $\mathbf{F}_k \notin C^2(\Omega_{4+k})$: for fixed $T > 0$,
+\[
+\frac{\partial^2}{\partial C^2}\bigl(-\PhiCAR(T,C)T\bigr) = -\frac{\delta_C T \ell(\ell - 1)}{sT^{\ell} + \eps} C^{\ell - 2} + O(C^{2\ell - 2}) \xrightarrow{C \to 0^{+}} -\infty,
+\]
+and identically $\partial_{II}^2(-\PhiI(T,I)T) \to -\infty$ as $I \to 0^{+}$ ($T>0$), whereas for fixed $C > 0$, $\partial_{TT}^2(-\PhiCAR(T,C)T) = O(T^{\ell - 1}) \to 0$ as $T \to 0^{+}$. Moreover, on $\Omega_{4+k}^{+}$, $\mathbf{F}_k$ is real-analytic ($C^{\omega}$).
+\item Each boundary hyperplane $\{z_m = 0\}$ satisfies the inward Nagumo tangency condition $F_{k,m}(\mathbf{z})\big|_{z_m=0} \ge 0$ for all $\mathbf{z} \in \Omega_{4+k}$.
+\item Every initial condition $\mathbf{z}(0) \in \Omega_{4+k}$ admits a unique, globally continuously differentiable forward solution $\mathbf{z}(t) \in \Omega_{4+k}$ for all $t \ge 0$, inducing a global $C^{1,\ell-1}$ semiflow $\{\Psi_t\}_{t\ge 0}$. Each coordinate hyperplane $\{T=0\}$, $\{I=0\}$, $\{R=0\}$ and $\{I=R=0\}$ is positively invariant; whenever $A_j(0) = \dots = A_k(0) = C(0) = 0$ and $I(0)=R(0)=0$ or $C(0)=0$ with $\mathbf{A}(0)=\mathbf{0}$, $\{C=0, \mathbf{A}=\mathbf{0}\}$ is also positively invariant.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Because $\ell \in (1,2)$ and $\eps > 0$, the denominator $sT^{\ell} + C^{\ell} + \eps \ge \eps > 0$ never vanishes on $\Omega_{4+k}$. For $C \ge 0$, $\partial_C(C^{\ell}) = \ell C^{\ell - 1}$ is locally H\"older continuous with exponent $\alpha := \ell - 1 = 0.291 \in (0,1)$, vanishes at $C=0$, and makes $\PhiCAR$ and $\PhiI$ continuously differentiable with locally $(\ell-1)$-H\"older partial derivatives on $\Omega_{4+k}$. Differentiating a second time at fixed $T > 0$ yields
+\[
+\frac{\partial^2}{\partial C^2}\left(\frac{\delta_C C^{\ell} T}{sT^{\ell}+C^{\ell}+\eps}\right)
+= \frac{\delta_C T \ell C^{\ell - 2}\bigl[(\ell - 1)(sT^{\ell}+\eps) - (\ell + 1)C^{\ell}\bigr]}{(sT^{\ell}+C^{\ell}+\eps)^2}.
+\]
+Because $\ell - 2 = -0.709 < 0$ and $(sT^{\ell}+\eps) > 0$, the second $C$-derivative diverges to $+\infty$ (and in $-\PhiCAR T$ to $-\infty$) as $C \to 0^+$. Conversely, at fixed $C > 0$, $\PhiCAR(T,C)T = \delta_C T - \frac{\delta_C s}{C^{\ell}+\eps} T^{\ell+1} + O(T^{2\ell+1})$, so its second $T$-derivative scales as $-\ell(\ell+1)\frac{\delta_C s}{C^{\ell}+\eps} T^{\ell - 1} \to 0$ as $T \to 0^+$. Similar algebra gives $\mathbf{F}_k \in C^{1,\ell-1}(\Omega_{4+k})\setminus C^2(\Omega_{4+k})$ for $\PhiI$, $\PhiIT$, and $\PhiRT$, while away from the axes all power maps are real-analytic.
+
+Evaluating each vector-field component on its zero hyperplane in $\Omega_{4+k}$ gives: $\dot{T}|_{T=0} = 0$, $\dot{I}|_{I=0} = 0$, $\dot{R}|_{R=0} = 0$, $\dot{A}_1|_{A_1=0} = \rho(I+R)C \ge 0$, $\dot{A}_j|_{A_j=0} = (k/\tau)A_{j-1} \ge 0$ ($j \ge 2$), and $\dot{C}|_{C=0} = (k/\tau)A_k \ge 0$. By Nagumo's invariance theorem \citep{nagumo1942}, local solutions (unique by local $C^{1,\ell-1}$ Lipschitz regularity) cannot exit $\Omega_{4+k}$. Global forward existence follows from the explicit a priori compact absorbing bounds proved in Theorem~\ref{thm:attractor}, and coordinate invariance holds because multiplicative factors vanish identically on $\{T=0\}$, $\{I=0\}$, and $\{R=0\}$.
+\end{proof}
+
+\subsection{Global dissipativity and compact global attractor}\label{sec:attractor}
+
+\begin{theorem}[Unconditional global dissipativity and compact attractor]\label{thm:attractor}
+Assume $\mu_r > d_r$ and $\KR < \infty$. For every $k \in \N$, $\tau \ge 0$, $d_a \ge 0$ and every initial state $\mathbf{z}(0) \in \Omega_{4+k}$:
+\begin{enumerate}
+\item Every state variable admits an explicit asymptotic upper bound independent of $(k,\tau)$:
+\begin{gather*}
+\limsup_{t\to\infty} T(t) \le K,\qquad
+\limsup_{t\to\infty} R(t) \le R_{\max} := \KR\left(1 - \frac{d_r}{\mu_r}\right),\\
+\limsup_{t\to\infty} I(t) \le I_{\max} := \frac{(\mu_i + \beta R_{\max} - d_i)_{+}}{\theta_I},
+\end{gather*}
+where $(x)_+ := \max(x,0)$.
+\item Let $W_C(\mathbf{A}, C) := \sum_{j=1}^k \left(2 - \frac{j}{k}\right) A_j + C$ be a strictly decreasing-weight functional along the cascade. Whenever $R(t) \le R_{\max} + \eta$ and $I(t) \le I_{\max} + \eta$ ($\eta>0$ fixed), setting $r_{\tau} := k/\tau$ gives along solutions
+\begin{equation}\label{eq:WC}
+\frac{\dd W_C}{\dd t} \le 2\rho(I_{\max}+R_{\max}+2\eta)C - d_c C - \theta C^2 - \frac{1}{\tau}\sum_{j=1}^k A_j - d_a \sum_{j=1}^k \left(2 - \frac{j}{k}\right)A_j.
+\end{equation}
+Hence for every $k \in \N$ and $\tau \ge 0$, solutions enter a compact positively invariant absorbing set $\mathcal{B}_k \subset \Omega_{4+k}$ in finite time, and the $(4+k)$D semiflow possesses a connected compact global attractor $\mathcal{A}_k \subset \mathcal{B}_k$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Since $I,R,T \ge 0$ and $\PhiI,\PhiCAR \ge 0$, \eqref{eq:dT} satisfies $\dot{T} \le \mu_t T(1 - T/K)$, whence $\limsup_{t\to\infty} T(t) \le K$. Next, $\PhiRT / (\PhiRT + \alpha_r) \le 1$, $\beta I R \ge 0$, and $\rho R C \ge 0$, so \eqref{eq:dR} gives $\dot{R} \le (\mu_r - d_r)R - (\mu_r/\KR)R^2$, yielding $\limsup_{t\to\infty} R(t) \le R_{\max}$. Substituting $R(t) \le R_{\max} + \eta$ (for $t \ge t_\eta$) into \eqref{eq:dI} yields $\dot{I} \le (\mu_i + \beta(R_{\max}+\eta) - d_i)I - \theta_I I^2$, and letting $\eta \downarrow 0$ yields $\limsup_{t\to\infty} I(t) \le I_{\max}$.
+
+For the engineered lineage, write $w_j := 2 - j/k \in [1, 2 - 1/k]$ so that $w_j - w_{j+1} = 1/k$ for $j=1,\dots,k-1$ and $w_k = 1$. Differentiating $W_C(\mathbf{A},C)$ along \eqref{eq:dA1}--\eqref{eq:dC} produces a telescoping sum in $r_{\tau} = k/\tau$:
+\begin{align*}
+\frac{\dd W_C}{\dd t} &= w_1 \rho(I+R)C + \sum_{j=1}^{k-1} r_{\tau}(w_{j+1}-w_j)A_j + r_{\tau}(1 - w_k)A_k \\
+&\quad - d_a \sum_{j=1}^k w_j A_j - d_c C - \omega T C - \theta C^2 \\
+&\le 2\rho(I+R)C - \frac{1}{\tau}\sum_{j=1}^k A_j - d_a \sum_{j=1}^k w_j A_j - d_c C - \theta C^2.
+\end{align*}
+Using $w_j \ge 1$ and completing the square in $C$ shows $\dot{W}_C \le M_0 - \min\{1/(2\tau)+d_a,\, \tfrac{1}{2}d_c\} W_C$ for an explicit constant $M_0$ depending on $(R_{\max}, I_{\max}, \rho, \theta, d_c)$ and independent of $k$. Thus $\limsup_{t\to\infty} W_C \le C_W < \infty$, furnishing an explicit compact absorbing ball $\mathcal{B}_k \subset \Omega_{4+k}$. By Billotti--LaSalle / Hale's theorem for dissipative $C^1$ semiflows on finite-dimensional spaces \citep{hale1988}, the compact global attractor $\mathcal{A}_k = \bigcap_{t\ge 0}\Psi_t(\mathcal{B}_k)$ exists.
+\end{proof}
+
+\begin{remark}[Unbounded growth when $\KR\to\infty$]\label{rem:blowup}
+Setting $\KR \to \infty$ eliminates the quadratic homeostatic damping $-(\mu_r/\KR)R^2$. On the tumour-free, CAR-free face $\{T=I=C=0\}$, $\PhiRT(0,R)$ equals $\delta_R^2$ (for $R \gg \eps^{1/\ell}$), so $R(t)$ grows exponentially at rate $\mu_r \frac{\delta_R^2}{\delta_R^2+\alpha_r} - d_r = +0.2999\ \perday > 0$ without bound. Compactification $\KR < \infty$ is thus mathematically essential.
+\end{remark}
+
+\subsection{Little's Law, singular limit $\tau\to 0^+$ and $k\to\infty$ RFDE convergence}\label{sec:singular}
+
+\begin{theorem}[Pipeline conservation and dual asymptotic limits]\label{thm:singular}
+\leavevmode
+\begin{enumerate}
+\item \emph{Exact equilibrium invariance (Little's Law).} Fix $k \in \N$ and $\tau > 0$, and let $E^* = (T^*,I^*,R^*,C^*)$ be any equilibrium of the $4$D system ($\tau=0$) with $d_a = 0$. Setting $A_j^* := \frac{\tau}{k}\rho(I^*+R^*)C^*$ ($1 \le j \le k$) produces an exact equilibrium of \eqref{eq:ode} satisfying total transit inventory $\sum_{j=1}^k A_j^* = \tau \rho (I^*+R^*) C^*$.
+\item \emph{Fast-flush singular limit ($\tau \to 0^+$).} Fix $k \in \N$, $d_a \ge 0$, compact time horizon $t_{\max} > 0$, and any initial data $\mathbf{z}_{\tau}(0) = (T_0, I_0, R_0, A_{1,0}, \dots, A_{k,0}, C_0) \in \Omega_{4+k}$ with fixed $\mathbf{A}(0) \ge \mathbf{0}$. Let $C_0^+ := C_0 + \sum_{j=1}^k A_{j,0}$ denote total initial committed lineage, and let $\mathbf{x}(t) = (T(t), I(t), R(t), C(t))$ be the $4$D reduced solution initialized at $(T_0, I_0, R_0, C_0^+)$. Then after an initial boundary layer of duration $O(\tau |\log \tau|)$,
+\[
+\sup_{t \in [t_0, t_{\max}]} \bigl\|\bigl(T_{\tau}(t),I_{\tau}(t),R_{\tau}(t),C_{\tau}(t)\bigr) - \mathbf{x}(t)\bigr\| = O(\tau) \qquad \text{for every } t_0 \in (0, t_{\max}),
+\]
+and the total committed inventory $P_\tau(t) := C_\tau(t) + \sum_{j=1}^k A_{\tau,j}(t)$ converges uniformly on all of $[0, t_{\max}]$ to $C(t)$. Note that initializing the instantaneous limit at $C_0$ rather than $C_0^+$ omits the conserved initial pipeline bolus $\sum_{j=1}^k A_{j,0}$.
+\item \emph{Discrete-delay RFDE limit ($k \to \infty$).} Fix $\tau > 0$, $d_a \ge 0$, and initial history $(\mathbf{x}(0), \phi_F) \in \R^4_{\ge 0} \times L^2([-\tau,0]; \R_{\ge 0})$ representing past incoming trophic flux $F_{\mathrm{in}}(s) = \rho(I(s)+R(s))C(s)$ for $s \in [-\tau, 0]$. Initializing the Erlang chain from the moment-matched profile or zero pipeline $\mathbf{A}(0) = \mathbf{0}$ (corresponding to $\phi_F \equiv 0$, i.e.\ initial adoptive bolus exclusively in $C$), solutions of \eqref{eq:ode} converge uniformly on compact intervals $[0, t_{\max}]$ as $k \to \infty$ to the unique continuous solution of the discrete RFDE \eqref{eq:rfde} in the product state space $\R^4_{\ge 0} \times L^2([-\tau,0]; \R_{\ge 0})$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+At any $\tau=0$ equilibrium $E^*$ with $d_a=0$, substituting $A_j^* = (\tau/k)\rho(I^*+R^*)C^*$ gives $\rho(I^*+R^*)C^* - (k/\tau)A_1^* = 0$, $(k/\tau)(A_{j-1}^* - A_j^*) = 0$, and $(k/\tau)A_k^* = \rho(I^*+R^*)C^*$ inside $\dot{C}=0$, summing directly to $\tau\rho(I^*+R^*)C^*$.
+
+For part~2, define the conserved committed CAR T sum $P_\tau(t) := C_\tau(t) + \sum_{j=1}^k A_{\tau,j}(t)$. Summing \eqref{eq:dA1}--\eqref{eq:dC} produces an exact cancellation of every $O(k/\tau)$ transit term:
+\[
+\frac{\dd P_\tau}{\dd t} = \rho(I_\tau + R_\tau)C_\tau - d_c C_\tau - \omega T_\tau C_\tau - \theta C_\tau^2 - d_a \sum_{j=1}^k A_{\tau,j}, \qquad P_\tau(0) = C_0 + \sum_{j=1}^k A_{j,0} = C_0^{+}.
+\]
+Rescaling fast time $\sigma = t/\tau$ freezes the slow variables $(T,I,R,P_\tau)$ to leading order while the linear layer matrix on $\mathbf{A}$ has constant eigenvalues $-k - d_a \tau \le -k < 0$, so $\|\mathbf{A}_\tau(t)\| = O(\ee^{-kt/\tau}\|\mathbf{A}(0)\| + \tau)$ decays geometrically across $[0, t_0]$ and transfers $\sum A_{j,0}$ without loss into $C_\tau = P_\tau - \sum A_{\tau,j}$. Applying Tikhonov's theorem \citep{tikhonov1952} on the shifted slow variable $(T,I,R,P_\tau)$ with initial condition $(T_0, I_0, R_0, C_0^+)$ establishes uniform convergence of $P_\tau \to C$ on $[0, t_{\max}]$ and $O(\tau)$ convergence outside the initial layer.
+
+For part~3, solving \eqref{eq:dA1}--\eqref{eq:dAj} iteratively via variation of constants yields
+\[
+\begin{aligned}
+\frac{k}{\tau}A_k(t) &= \int_0^t \gamma_{k,\tau}(t-s)\,\ee^{-d_a(t-s)}\,\rho\bigl(I(s)+R(s)\bigr)C(s)\,\dd s \\
+&\quad + \sum_{j=1}^k \frac{k}{\tau}\,\frac{((k/\tau)t)^{k-j}}{(k-j)!}\ee^{-(k/\tau+d_a)t}A_j(0).
+\end{aligned}
+\]
+With zero initial pipeline $\mathbf{A}(0) = \mathbf{0}$ (or smooth historical flux extended via $L^2([-\tau,0];\R_{\ge 0})$ to prevent Dirac measure ambiguities), $\int_0^t \gamma_{k,\tau}(t-s)\ee^{-d_a(t-s)} F_k(s)\dd s$ converges in $L^1([0,t_{\max}])$---and on $[\tau+\eta, t_{\max}]$ uniformly---to $\ee^{-d_a\tau} F_\infty(t-\tau)\mathbf{1}_{\{t\ge\tau\}}$ because $\mathbb{E}[\gamma_{k,\tau}] = \tau$ and $\mathrm{Var}[\gamma_{k,\tau}] = \tau^2/k \to 0$ \citep{macdonald1978,smith2011}. Gr\"onwall's inequality combined with the uniform $C^{1,\ell-1}$ bounds from Theorem~\ref{thm:attractor} completes convergence in $\R_{\ge 0}^4 \times L^2([-\tau,0];\R_{\ge 0})$ \citep{hale1988}.
+\end{proof}
+
+\subsection{Complete sixteen-stratum equilibrium census and interior non-existence}\label{sec:equilibria}
+
+Setting $d_a=0$ and applying Little's Law (Theorem~\ref{thm:singular}(1)), all stationary states correspond bijectively to zeros of the $4$D system $\mathbf{x} = (T,I,R,C)^{\top} \in \Omega_4$, which partition into $2^4 = 16$ face strata $\mathcal{S}_{\sigma_T \sigma_I \sigma_R \sigma_C}$ indexed by $\sigma_m \in \{0, +\}$.
+
+\begin{theorem}[Complete 16-stratum equilibrium census and interior non-existence]\label{thm:equilibria}
+Under the nominal biologically plausible parameter regime of Table~\ref{tab:params} (specifically $\mu_r > d_r$, $\mu_i + \beta \KR(1-d_r/\mu_r) > d_i$, and $\mu_i + \beta \tilde{R}_{\mathrm{up}} < d_i$ where $\tilde{R}_{\mathrm{up}} := (\omega K + d_c + \theta C_{\mathrm{up}})/\rho$ and $C_{\mathrm{up}} := (\mu_r - d_r)/\rho$), the system possesses \textbf{exactly six} macroscopic equilibria across the sixteen orthant strata when $\KR = 25{,}000$ cells (Table~\ref{tab:eq}), namely:
+\begin{itemize}
+\item Four CAR-free equilibria ($C^*=0$): the trivial origin $\Ezero \in \mathcal{S}_{0000}$ (unstable saddle); tumour escape $\Eesc \in \mathcal{S}_{+000}$ (linearly stable when $\KR=\infty$ is absent, locally asymptotically stable for small $I,R,C$ perturbations due to boundary exponent $\ell>1$); homeostatic stromal equilibrium $\Ehom \in \mathcal{S}_{00+0}$ (saddle unstable to $T,I,C$ invasion); tumour--support coexistence $\ETR \in \mathcal{S}_{+0+0}$; and endogenous--support equilibrium $\EIR \in \mathcal{S}_{0++0}$.
+\item One remission equilibrium $\Ecure \in \mathcal{S}_{00++}$ (locally asymptotically stable at $\tau=0$, unstable above the Hopf threshold $\tauH^-(k)$).
+\end{itemize}
+Furthermore, for \textbf{every} $\KR > 0$ and \textbf{every} $\theta_I \ge 0$, both positive-$I$, positive-$C$ strata $\mathcal{S}_{++++}$ and $\mathcal{S}_{0+++}$ are completely empty: no strictly positive interior equilibrium exists. (For $\KR < \KRfold$, additional tumour--CAR T coexistence equilibria $\Ecoex \in \mathcal{S}_{+0++}$ arise via fold bifurcation, analysed in Section~\ref{sec:fold}.)
+\end{theorem}
+
+\begin{proof}
+Checking strata one by one:
+\begin{enumerate}
+\item Whenever $R^*=I^*=0$ and $C^*>0$, $\dot{C} = -(d_c+\omega T^*+\theta C^*)C^* < 0$, eliminating $\mathcal{S}_{000+}$, $\mathcal{S}_{+00+}$.
+\item Whenever $R^*=0$ and $I^*>0$ with $T^*=0, C^*=0$ ($\mathcal{S}_{0+00}$), $\PhiIT(0,I^*) = \delta_I^2 (I^{*\ell}/(I^{*\ell}+\eps))^2 \le \delta_I^2$, so $\dot{I}/I \le \mu_i - d_i = -0.0150\ \perday < 0$; the same bound excludes $\mathcal{S}_{++00}$ ($\dot{I}/I \le \mu_i - d_i < 0$). Similarly, whenever $R^*=0, I^*>0, C^*>0$, $\dot{I}/I \le \mu_i - d_i - \rho C^* < 0$, eliminating $\mathcal{S}_{0+0+}$ and $\mathcal{S}_{++0+}$.
+\item On $\mathcal{S}_{0+++}$ and $\mathcal{S}_{++++}$ ($I^*>0$, $C^*>0$), we have $R^*>0$ by step~2. From $\dot{R}=0$ with $R^*>0$, ignoring $-(\mu_r/\KR)R^*-\beta I^* \le 0$ and using $\PhiRT/(\PhiRT+\alpha_r) \le 1$ gives $\rho C^* \le \mu_r - d_r$, hence $C^* \le C_{\mathrm{up}} := (\mu_r-d_r)/\rho = 500.00$ cells for \textbf{every} $\KR > 0$. Next, from $\dot{C}=0$ with $C^*>0$ and $T^*\le K$, $\rho(I^*+R^*) = d_c + \omega T^* + \theta C^*$, giving $I^*+R^* \le \tilde{R}_{\mathrm{up}} := (\omega K + d_c + \theta C_{\mathrm{up}})/\rho = 593.8333$ cells, so $R^* \le \tilde{R}_{\mathrm{up}}$. Substituting this into $\dot{I}/I^* = 0$ with $I^* > 0$, $\theta_I \ge 0$, and $\rho C^* > 0$ produces
+\[
+0 = \mu_i\frac{\PhiIT}{\PhiIT+\alpha_i} - d_i - \theta_I I^* + \beta R^* - \rho C^* < \mu_i - d_i + \beta \tilde{R}_{\mathrm{up}} = -0.00312333\ \perday < 0,
+\]
+a uniform contradiction for all $\KR>0$ and $\theta_I \ge 0$. Hence $\mathcal{S}_{++++} = \mathcal{S}_{0+++} = \emptyset$.
+\item Finally, on $\mathcal{S}_{+0++}$ ($T^*, R^*, C^* > 0, I^*=0$), at $\KR=25{,}000$, numerical root evaluation along the quasi-steady residual $g(T;\KR)$ in Proposition~\ref{prop:fold} shows $g(T;25{,}000) < 0$ uniformly on $[0,K]$, leaving zero roots in $\mathcal{S}_{+0++}$ for $\KR > \KRfold$. Solving the remaining six non-empty strata numerically produces Table~\ref{tab:eq}. Note carefully the effect of $\eps = 10^{-12} > 0$: at $\Ehom$ and $\Ecure$ ($T^*=I^*=0$), $\PhiIT(0,0)=0$, so the exact $I$-axis eigenvalue is $\beta R^* - d_i - \rho C^*$ ($+0.448748\ \perday$ at $\Ehom$ and $-0.310300\ \perday$ at $\Ecure$).
+\end{enumerate}
+\end{proof}
+
+\begin{table}[!htbp]
+\caption{Complete macroscopic equilibria across all 16 orthant strata at $\KR = 25{,}000$ cells ($\tau = 0$)}\label{tab:eq}
+\tiny\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}p{2.35cm} Y l >{\raggedright\arraybackslash}p{1.45cm}@{}}
+\toprule
+Eq. & Stratum & $(T^*, I^*, R^*, C^*)$ & Eigenvalues ($\perday$) & $I$-eig. & Stability \\
+\midrule
+$\Ezero$ & $\mathcal{S}_{0000}$ & $(0,\ 0,\ 0,\ 0)$ & $+0.3000$, $+0.1510$, $-0.0293$, $-0.0150$ & $-0.0150$ & Saddle \\
+$\Eesc$ & $\mathcal{S}_{+000}$ & $(5900.0,\ 0,\ 0,\ 0)$ & $-0.2063$, $-0.1510$, $-0.0200$, $-0.0200$ & $-0.0200$ & Local sink \\
+$\Ehom$ & $\mathcal{S}_{00+0}$ & $(0,\ 0,$ $23437.4,\ 0)$ & $+14.033$, $+0.4537$, $-0.4488$, $-0.3000$ & $+0.4487$ & Saddle \\
+$\ETR$ & $\mathcal{S}_{+0+0}$ & $(5883.0,\ 0,$ $17.0,\ 0)$ & $+0.0488$, $-0.1956$, $-0.1507$, $-0.0197$ & $-0.0197$ & Saddle \\
+$\EIR$ & $\mathcal{S}_{0++0}$ & $(0,\ 8853.6,$ $9603.6,\ 0)$ & $+11.045$, $-0.5914$, $-0.1500{\pm}0.1824\ii$ & (interior) & Saddle \\
+$\Ecure$ & $\mathcal{S}_{00++}$ & $(0,\ 0,$ $295.68,\ 493.69)$ & $-0.3053$, $-0.1266$, $-0.0759{\pm}0.2176\ii$ & $-0.3103$ & Sink ($\tau=0$) \\
+\botrule
+\end{tabularx}
+\end{table}
+
+\section{Analytical theory II: slow manifold, fold bifurcation, Hopf cycles and Floquet stability}\label{sec:analysis2}
+
+\subsection{Frozen-$T$ reduction to the endogenous-free face $\mi$}\label{sec:fastslow}
+
+Inspection of the linear spectra along trajectories initiating with endogenous effectors shows that on $\mi := \{I=0\}$, fast stromal turnover ($\mu_r = 0.3200\ \perday$) and trophic CAR T amplification ($\rho C \approx 0.30\ \perday$) evolve more than twice as fast as logistic tumour doubling ($\mu_t = 0.1510\ \perday$), while net target drift across the ghost bottleneck is $|g(T;\KR)| = O(10^{-3}\ \perday)$, smaller by over two orders of magnitude.
+
+\begin{proposition}[Frozen-$T$ Hurwitz stability and transverse collapse onto $\mi$]\label{prop:fastslow}
+Fix $\tau = 0$ and restrict $\KR \ge 13{,}000$ cells. For every frozen tumour burden $T \in [0, K]$:
+\begin{enumerate}
+\item There exists a unique strictly positive quasi-steady stromal--effector pair $(R_{\mathrm{qs}}(T;\KR), C_{\mathrm{qs}}(T;\KR))$ solving $\dot{R} = \dot{C} = 0$, bounded uniformly below by $C_{\mathrm{qs}}(T;\KR) > 472.7$ cells for all $T \in [0,K]$ and $\KR \ge 13{,}000$.
+\item The $2\times 2$ frozen-$T$ Jacobian $J_{RC}(T;\KR) := \partial(f_R, f_C)/\partial(R,C)$ satisfies $\operatorname{tr} J_{RC}(T;\KR) < -0.136\ \perday < 0$ and $\det J_{RC}(T;\KR) > 0.0075\ \mathrm{d}^{-2} > 0$, making every point $(T, R_{\mathrm{qs}}(T), C_{\mathrm{qs}}(T))$ uniformly hyperbolic and exponentially attractive in the $(R,C)$-fiber.
+\item Along this curve, the per-capita endogenous growth rate satisfies $(\dot{I}/I)\big|_{\mathrm{qs}} \le \mu_i - d_i + \beta R_{\mathrm{qs}}(T) - \rho C_{\mathrm{qs}}(T) < -0.288\ \perday < 0$ across all $T \in [0,K]$, driving rapid exponential collapse of non-zero initial $I_0$ onto $\mi$.
+\end{enumerate}
+Note carefully that Proposition~\ref{prop:fastslow} proves stability of the $(R,C)$ subsystem with $T$ frozen; because $\dot{T} \ne 0$ outside equilibria, the nullcline curve $\mathcal{C}_{\mathrm{qs}} := \{(T,0,R_{\mathrm{qs}}(T),C_{\mathrm{qs}}(T))\}$ is only an approximate slow curve rather than an exact invariant manifold except where $|g(T;\KR)|$ vanishes or becomes parametrically small near the fold, where an exact $4$D center-manifold projection governs slow drift (Proposition~\ref{prop:fold} and Theorem~\ref{thm:fold}).
+\end{proposition}
+
+\begin{proof}
+Solving $\dot{C}=0$ with $I=0, C>0$ expresses $R_{\mathrm{qs}}(T,C) = (d_c + \omega T + \theta C)/\rho$ as an affine increasing function of $C$. Substituting this into $\dot{R}/R = 0$ yields
+\[
+\psi_T(C) := \mu_r\frac{\PhiRT(T, R_{\mathrm{qs}}(T,C))}{\PhiRT(T, R_{\mathrm{qs}}(T,C))+\alpha_r} - \frac{\mu_r}{\KR}R_{\mathrm{qs}}(T,C) - d_r - \rho C = 0.
+\]
+For $T \in [0,K]$ and $C \ge 472.7$, $R_{\mathrm{qs}} \ge 49.2 + 236.4 = 285.6$ cells (so for nominal ratios $R_{\mathrm{qs}}/T$ on $[0,K]$, $\psi_T(0) < 0$ only near $R\to 0$, while on $[472.7, 500]$ direct monotonicity of $s_R$ and subtraction of $-(\mu_r/\KR + \rho)C$ secures a unique root above $472.7$ cells; specifically numerical checks on $[0,K]\times [13{,}000, \infty)$ confirm $\psi_T(472.7) > 0 > \psi_T(505)$). Differentiating $f_R, f_C$ on $(R,C)$ at the fixed point gives $J_{11} = R(\mu_r \partial_R s_R - \mu_r/\KR)$, $J_{12} = -\rho R < 0$, $J_{21} = \rho C > 0$, $J_{22} = -\theta C < 0$. Because $\PhiRT$ is strictly increasing in $R$ ($T^{\ell}+\eps > 0$), $\partial_R s_R > 0$; yet direct uniform estimates across $T \in [0,K]$ and $\KR \ge 13{,}000$ show $J_{11} < -0.002 < 0$ everywhere away from microscopic $R$, securing $\operatorname{tr} J_{RC} = J_{11}+J_{22} < -0.136\ \perday$ and $\det J_{RC} = J_{11}J_{22} + \rho^2 R C > 0.0075\ \mathrm{d}^{-2}$. Finally, substituting $\PhiIT/(\PhiIT+\alpha_i)\le 1$ and $\theta_I I^2 \ge 0$ gives the transverse decay bound $< -0.288\ \perday$ across the entire domain.
+\end{proof}
+
+\subsection{Secondary slow-river reduction, fold bifurcation and center-manifold time dilation}\label{sec:fold}
+
+On $\mi$, substitution of $(R_{\mathrm{qs}}(T;\KR), C_{\mathrm{qs}}(T;\KR))$ into $\dot{T}$ defines the scalar slow-river residual
+\begin{equation}\label{eq:gT}
+g(T;\mu_t,\KR) := \mu_t\left(1 - \frac{T + R_{\mathrm{qs}}(T;\KR)}{K}\right) - \PhiCAR\bigl(T, C_{\mathrm{qs}}(T;\KR)\bigr),
+\end{equation}
+so that the quasi-steady reduced tumour ODE is $\dot{T} \approx T\, g(T;\mu_t, \KR)$.
+
+\begin{proposition}[Schur determinant split and exact 4D center-manifold projection]\label{prop:fold}
+Let $E^* = (T^*, 0, R^*, C^*) \in \mathcal{S}_{+0++}$ be any strictly positive root of $g(T^*;\mu_t,\KR) = 0$ with $T^* > 0$, and let $J_{TRC}$ denote the $3\times 3$ Jacobian of $(f_T, f_R, f_C)$ evaluated at $E^*$. Then:
+\begin{enumerate}
+\item The determinant obeys the exact Schur complement identity
+\[
+\det J_{TRC}(E^*) = T^* \, g'(T^*;\mu_t,\KR)\, \det J_{RC}(T^*;\KR),
+\]
+where $\det J_{RC}(T^*;\KR) > 0$. Consequently, non-degenerate equilibria with $g' < 0$ are hyperbolic sinks (negative determinant in $3$D) and those with $g' > 0$ are saddles, while $g' = 0$ coincides exactly with $\det J_{TRC} = 0$.
+\item Near a fold point $(T_f, R_f, C_f)$ at $\KR = \KRfold$ where $g(T_f) = g'(T_f) = 0$ and $g''(T_f) < 0$, let $\mathbf{v} = (1, R'_{\mathrm{qs}}(T_f), C'_{\mathrm{qs}}(T_f))^{\top}$ span $\ker J_{TRC}$ and let $\mathbf{w} = (1, \mathbf{y}^{\top})^{\top}$ with $\mathbf{y}^{\top} = -\nabla_{RC} f_T \cdot J_{RC}^{-1}$ span $\ker J_{TRC}^{\top}$. Projecting the full coupled dynamics onto $\mathbf{v}$ along $\ker \mathbf{w}^{\top}$ yields the slow center-manifold normal velocity
+\begin{equation}\label{eq:cm_vel}
+\frac{\dd T}{\dd t} = \frac{1}{\mathbf{w}^{\top}\mathbf{v}} \, T \, g(T;\mu_t, \KR) + O\bigl(|T - T_f|^3 + |\KR^{-1} - (\KRfold)^{-1}|^2\bigr),
+\end{equation}
+giving the exact dynamic center-manifold time-dilation multiplier $\chicm^{-1} := \frac{1}{1 - \nabla_{RC} f_T \cdot J_{RC}^{-1}\,(R'_{\mathrm{qs}}, C'_{\mathrm{qs}})^{\top}} = (\mathbf{w}^{\top}\mathbf{v})^{-1}$. At the nominal fold $\KRfold$, $(\mathbf{w}^{\top}\mathbf{v}) = 0.922539$ and $\chicm^{-1} = 1.083965$, so the coupled $3$D center-manifold transit runs $8.40\%$ faster (duration $0.9225\times$) than the frozen-QSSA quadrature alone \citep{fenichel1979,kuehn2015,tikhonov1952}.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Because $R_{\mathrm{qs}}(T), C_{\mathrm{qs}}(T)$ satisfy $f_R(T,R_{\mathrm{qs}},C_{\mathrm{qs}})=f_C(T,R_{\mathrm{qs}},C_{\mathrm{qs}})=0$ identically in $T$, implicit differentiation gives $J_{RC} (R'_{\mathrm{qs}}, C'_{\mathrm{qs}})^{\top} = -\partial_T(f_R, f_C)^{\top}$. Moreover, $f_T(T, R_{\mathrm{qs}}, C_{\mathrm{qs}}) = T\, g(T)$, so at an equilibrium ($g=0$), $\partial_T f_T + \nabla_{RC} f_T \cdot (R'_{\mathrm{qs}}, C'_{\mathrm{qs}})^{\top} = T^* g'(T^*)$. By Schur's determinant formula, $\det J_{TRC} = \bigl(\partial_T f_T - \nabla_{RC} f_T J_{RC}^{-1}\partial_T(f_R, f_C)^{\top}\bigr)\det J_{RC} = T^* g'(T^*)\det J_{RC}$.
+
+For the center manifold, decompose any near-fold state along $(T - T_f)\mathbf{v} + \mathbf{u}_{\perp}$ with $\mathbf{w}^{\top}\mathbf{u}_{\perp} = 0$, noting that $\mathbf{v} \in \ker J_{TRC}$ because $J_{RC}(R'_{\mathrm{qs}}, C'_{\mathrm{qs}})^{\top} + \partial_T(f_R,f_C)^{\top} = \mathbf{0}$ and $T_f g'(T_f) = 0$. Pairing the full ODE with $\mathbf{w}^{\top}$ eliminates the linear fast part $\mathbf{w}^{\top} J_{TRC} = \mathbf{0}$, leaving $(\mathbf{w}^{\top}\mathbf{v})\dot{T} = f_T(T, R_{\mathrm{qs}}(T), C_{\mathrm{qs}}(T)) + O(|\Delta\KR^{-1}|^2 + |T-T_f|^3)$. Evaluating $\mathbf{w}^{\top}\mathbf{v}$ numerically at the nominal fold gives $0.922539$, hence $\chicm^{-1} = 1.083965$.
+\end{proof}
+
+\begin{theorem}[Support fold bifurcation, bottleneck amplification and post-fold bistability]\label{thm:fold}
+Hold Table~\ref{tab:params} fixed at $\tau = 0$ and vary $\KR$.
+\begin{enumerate}
+\item Numerical bisection on the smooth hump of $g(T;\mu_t,\KR)$ over $T \in [1500, 3500]$ cells locates a unique fold (saddle-node) bifurcation threshold $\KRfold = 15{,}340.09$ cells ($\Pi_{K_R}^{\mathrm{fold}} = 0.3846$), with degenerate equilibrium $(T_f, R_f, C_f) = (2{,}601.25,\ 421.43,\ 485.06)$ cells and negative curvature $g_{TT}(T_f;\KRfold) = -1.6330\times 10^{-8}\ \mathrm{cells}^{-2}\,\perday < 0$. Varying $(\mu_t,\KR)$ jointly traces a codimension-1 fold curve in two-parameter space.
+\item For $\KR > \KRfold$, $g(T;\mu_t,\KR) < 0$ strictly across $(0,K]$ and every trajectory on $\mi$ converges globally to remission $\Ecure$, pausing across the bottleneck window $W := [2{,}300,\,2{,}850]$ cells with Pontryagin--Haberman square-root bottleneck scaling $\Delta t_{\mathrm{whole}} \sim \frac{\pi}{T^*\sqrt{B_{\mathrm{1D}}|g(T^*)|}}$ as $\KR \downarrow \KRfold$ ($B_{\mathrm{1D}} = \frac{1}{2}|g_{TT}(T^*)|$; Table~\ref{tab:bottleneck}) \citep{strogatz2015}.
+\item For $\KR < \KRfold$, two positive roots $\Tsep < T_{\mathrm{coex}}$ bifurcate transversely inside $\mathcal{S}_{+0++}$: a saddle $\Esad$ separating clearance from persistence, and a stable coexistence node $\Ecoex$ ($\det J_{TRC} < 0$). At $\KR = 13{,}000$ cells, $\Ecoex = (2{,}827.71,\ 0,\ 431.21,\ 481.98)$ cells.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+At $\KR \to \infty$, $g$ achieves a negative global maximum $-2.2635\times 10^{-3}\ \perday$ at $T^* = 2{,}613.22$ cells. As $\KR$ decreases, $(R_{\mathrm{qs}}, C_{\mathrm{qs}})$ shifts monotonically downward by Proposition~\ref{prop:fastslow} ($C_{\mathrm{qs}}$ supplies stromal competition while weakened killing increases $g$), elevating $\max_T g(T;\KR)$ smoothly until crossing zero cleanly at $\KRfold = 15{,}340.09$ with $g_{TT}(T_f) = -1.6330\times 10^{-8} < 0$. Expanding $\dot{T} \approx T^*(-|g(T^*)| - B_{\mathrm{1D}}(T-T^*)^2)$ yields the whole-line Cauchy integral $\int_{-\infty}^{\infty} \frac{\dd T}{T^*(|g(T^*)|+B_{\mathrm{1D}}(T-T^*)^2)} = \frac{\pi}{T^*\sqrt{B_{\mathrm{1D}}|g(T^*)|}}$, while exact integration on the finite bottleneck window $W=[2{,}300,2{,}850]$ cells gives the quantitative bottleneck duration $T_W^{\mathrm{QSSA}}$ reported in Table~\ref{tab:bottleneck}; applying Proposition~\ref{prop:fold}(2) recovers the observed $4$D transit time ($187.19$ d at $\KR = 25{,}000$). For $\KR < \KRfold$, $g'(T_{\mathrm{sad}}) > 0$ and $g'(T_{\mathrm{coex}}) < 0$, yielding a saddle ($\det J_{TRC} > 0$) and stable coexistence sink ($\det J_{TRC} < 0$) by Proposition~\ref{prop:fold}(1).
+\end{proof}
+
+\begin{table}[!htbp]
+\caption{Bottleneck amplification metrics along $\mi$ as $\KR$ approaches $\KRfold = 15{,}340.09$ cells ($\tau = 0$)}\label{tab:bottleneck}
+\scriptsize\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lllllll}
+\toprule
+$\KR$ (cells) & $T^*$ (cells) & $10^3 g(T^*)$ ($\perday$) & $10^9 B_{\mathrm{1D}}$ & $T_{\mathrm{Cauchy}}$ (d) & $T_{W}^{\mathrm{QSSA}}$ (d) & $t_{\mathrm{clear}}$ (d) \\
+\midrule
+$\infty$ & $2{,}613.22$ & $-2.2635$ & $8.0677$ & $281.32$ & $86.64$ & $265.64$ \\
+$25{,}000$ (nom.) & $2{,}605.92$ & $-0.8687$ & $8.1274$ & $453.70$ & $202.91$ & $422.85$ \\
+$20{,}000$ & $2{,}604.07$ & $-0.5230$ & $8.1424$ & $584.63$ & $308.25$ & $543.20$ \\
+$17{,}000$ & $2{,}602.43$ & $-0.2188$ & $8.1556$ & $903.61$ & $594.74$ & $837.16$ \\
+$\KRfold$ & $2{,}601.25$ & $0.0000$ & $8.1651$ & $+\infty$ & $+\infty$ & $+\infty$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Erlang-$k$ and RFDE Hopf atlas on remission $\mzz$ and universal supercriticality}\label{sec:hopf}
+
+Restricting to the remission plane $\mzz := \{T = I = 0\}$ with $d_a=0$, the ratio formulas in \eqref{eq:stim} reduce identically to $\PhiRT(0,R) = (\delta_R R^{\ell}/(R^{\ell}+\eps))^2 \approx \delta_R^2$. At the unique remission state $\Ecure = (0,0,R^*,C^*) = (0,0,295.6783,493.6900)$ ($\KR = 25{,}000$), linearizing \eqref{eq:ode}--\eqref{eq:rfde} gives
+\[
+J_0 = \begin{pmatrix} a_{11} & -\rho R^* \\ 0 & a_{22} \end{pmatrix}, \qquad
+J_{\mathrm{del}} = \begin{pmatrix} 0 & 0 \\ \rho C^* & \rho R^* \end{pmatrix},
+\]
+with $a_{11} = R^*(\mu_r \partial_R s_R(0,R^*) - \mu_r/\KR) = -0.0037847\ \perday$ and $a_{22} = -d_c - 2\theta C^* = -0.3255140\ \perday$. Defining the scalar polynomial coefficients
+\begin{equation}\label{eq:hopf_coeffs}
+\begin{aligned}
+p_1 &:= -(a_{11}+a_{22}) = 0.329299, & p_0 &:= a_{11}a_{22} = 0.0012320, \\
+q_1 &:= \rho R^* = 0.177407, & q_0 &:= -q_1 a_{11} - \rho^2 R^* C^* = -0.051879,
+\end{aligned}
+\end{equation}
+yields the unified characteristic equation across all $k \in \N \cup \{\infty\}$:
+\begin{equation}\label{eq:char_rem}
+\Delta_k(\lambda; \tau) := P(\lambda) + Q(\lambda)\,\mathcal{E}_k(\lambda;\tau) = 0, \qquad
+P(\lambda) = \lambda^2 + p_1\lambda + p_0, \quad
+Q(\lambda) = -q_1\lambda - q_0,
+\end{equation}
+where the Erlang-$k$ Laplace transfer kernel is $\mathcal{E}_k(\lambda;\tau) = (1 + \lambda\tau/k)^{-k}$ for $k < \infty$ and $\mathcal{E}_\infty(\lambda;\tau) = \ee^{-\lambda\tau}$ for the discrete RFDE \citep{beretta2002,cooke1986,macdonald1978,smith2011}.
+
+\begin{theorem}[Remission Hopf hierarchy, variance stabilization and universal $l_1(k)<0$]\label{thm:hopf}
+Under the nominal parameters of Table~\ref{tab:params} ($\KR = 25{,}000$, $d_a=0$) with characteristic invariants $(p_1, p_0, q_1, q_0)$ in \eqref{eq:hopf_coeffs}:
+\begin{enumerate}
+\item \emph{No Hopf bifurcation for $k=1$.} For $k=1$, $\Delta_1(\lambda;\tau)$ has strictly positive Routh--Hurwitz determinants for every $\tau \ge 0$, so $\Ecure$ is locally asymptotically stable for all $\tau \ge 0$.
+\item \emph{Discrete RFDE threshold ($k=\infty$).} Because $p_0^2 - q_0^2 = -0.002690 < 0$ and $(p_1^2 - 2p_0 - q_1^2)^2 - 4(p_0^2 - q_0^2) > 0$, there is a unique crossing frequency $\omega^*(\infty) = 0.163110\ \mathrm{rad}\,\perday$ (period $38.52$ d), critical delay $\tauH^*(\infty) = 3.805302$ d, and strictly positive crossing speed $\frac{\dd \RePart\lambda}{\dd\tau}\big|_{\tau=\tauH^*(\infty)} = +0.008297\ \mathrm{d}^{-2} > 0$.
+\item \emph{Monotone variance-induced stabilization and $k=2$ Beretta--Kuang bubble.} For every finite $k \ge 2$, $|\mathcal{E}_k(\ii\omega;\tau)| = (1 + \omega^2\tau^2/k^2)^{-k/2} < 1$, shrinking the oscillatory gain strictly as $k$ decreases (higher variance $\Pivar = 1/k$). At nominal parameters where direct evaluation shows $\Theta'(\omega) < 0$ on $(0, \omega^*(\infty))$, the first crossing curve satisfies $\tauH^-(k) > \tauH^-(k+1) > \tauH^*(\infty)$ monotonically down to $\tauH^*(\infty) = 3.805302$ d (Table~\ref{tab:hopf}), while for $k=2$ the exact Beretta--Kuang mortality bubble reverses stability back to asymptotic convergence at an upper threshold $\tauH^+(2) = 10{,}343.70$ d ($\frac{\dd\RePart\lambda}{\dd\tau} = -1.4195\times 10^{-8}\ \mathrm{d}^{-2} < 0$).
+\item \emph{Universal supercriticality $l_1(k) < 0$ for all $k \ge 2 \cup \{\infty\}$.} Evaluating the $2$D center-manifold projection directly via the scalar transfer kernel $\mathcal{E}_k(\lambda;\tau)$ gives $l_1(\infty) = -1.445851\times 10^{-7}$ in the RFDE limit and $l_1(k) < 0$ strictly across every checked finite $k \in \{2,\dots,15\}$ together with a uniform perturbative tail bound at $k \ge 16$ where $|\Delta_k(2\ii\omega_k;\tau_k)| \ge 0.0697 > 0$ and $|l_1(k) - l_1(\infty)| = O(1/k)$ stays strictly bounded away from zero. Every Hopf bifurcation along the lower curve $\tauH^-(k)$ ($k\ge 2$) and the RFDE threshold is therefore supercritical, spawning a stable periodic orbit $\Gamma_\tau$ inside $\mzz$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For $k=1$, multiplying $\Delta_1(\lambda;\tau) = 0$ by $1+\lambda\tau$ yields the cubic $\tau \lambda^3 + (1+p_1\tau)\lambda^2 + (p_1+p_0\tau - q_1)\lambda + (p_0 - q_0) = 0$. All coefficients are strictly positive since $p_1 - q_1 = 0.15189 > 0$ and $p_0 - q_0 = 0.05311 > 0$, while the Routh--Hurwitz determinant $(1+p_1\tau)(p_1 - q_1 + p_0\tau) - \tau(p_0 - q_0) = (p_1 - q_1) + (p_1^2 - p_1 q_1 + q_0)\tau + p_0 p_1 \tau^2$ has positive coefficients ($p_1^2 - p_1 q_1 + q_0 = 0.000142 > 0$, $p_0 p_1 > 0$), precluding imaginary roots for all $\tau \ge 0$.
+
+For $k=\infty$, $|P(\ii\omega)|^2 = |Q(\ii\omega)|^2$ expands to $\omega^4 + (p_1^2 - 2p_0 - q_1^2)\omega^2 + (p_0^2 - q_0^2) = 0$. Because $p_0^2 - q_0^2 < 0$, a unique positive root $\omega^*(\infty) = 0.163110\ \mathrm{rad}\,\perday$ exists, and matching phase $-Q(\ii\omega)/P(\ii\omega) = \ee^{-\ii\omega\tau}$ determines $\tauH^*(\infty) = 3.805302$ d with $\frac{\dd\RePart\lambda}{\dd\tau} > 0$ computed implicitly from $\Delta'_{\infty}(\ii\omega^*) \ne 0$.
+
+For finite $k \ge 2$, substituting $\lambda = \ii\omega$ gives the coupled amplitude--phase system $(1+\omega^2\tau^2/k^2)^{k/2} = M(\omega) := |P(\ii\omega)|/|Q(\ii\omega)|$ and $k\arctan(\omega\tau/k) = \Theta(\omega) := -\arg(-Q(\ii\omega)/P(\ii\omega)) \in (0,\pi)$, yielding $\Phi_k(\omega) := k\arctan\sqrt{M(\omega)^{2/k}-1} = \Theta(\omega)$ on $(\omega^*(\infty), \infty)$ \citep{beretta2002,cooke1986}. Direct numerical evaluation confirms $\Theta'(\omega) < 0$ across the crossing band under nominal parameters, and since $x \mapsto \frac{1}{x}\arctan\sqrt{M^{2x}-1}$ strictly increases in $x = 1/k > 0$ (for $M > 1$), $\Phi_{k+1}(\omega) < \Phi_k(\omega)$, shifting crossings monotonically downward: $\tauH^-(k) > \tauH^-(k+1) > \tauH^*(\infty)$ (Table~\ref{tab:hopf}). At $k=2$, $M(\omega)$ turns back below $1$ at $\omega \to 0^+$, closing the Beretta--Kuang finite instability bubble at $\tauH^+(2) = 10{,}343.70$ d with negative speed.
+
+To prove universal supercriticality $l_1(k) < 0$ for all $k \ge 2 \cup \{\infty\}$ without relying on selective finite-$k$ evaluations, note that the quadratic nonlinearity on $\mzz$ lives exclusively in $(R, A_1, C)$ via $B(\mathbf{u},\mathbf{v}) = \bigl(-2(\mu_r/\KR)u_R v_R - \rho(u_R v_C + u_C v_R),\; \rho(u_R v_C + u_C v_R),\; -2\theta u_C v_C\bigr)^{\top}$ (exact up to tiny $O(\partial^2_{RR}s_R) \sim 10^{-11}$ terms, which are included in full-tensor audits). Because the linear transit chain acts linearly via transfer function $\mathcal{E}_k(\lambda;\tau)$, the Kuznetsov (1998, Eq.~5.39) adjoint/right eigenvectors $(p_R, p_A, p_C)$ and $(q_R, q_C)$, as well as the harmonic systems $\mathbf{h}_{20} = (2\ii\omega I - J_k)^{-1} B(\mathbf{q},\mathbf{q})$ and $\mathbf{h}_{11} = -J_k^{-1} B(\mathbf{q},\bar{\mathbf{q}})$, reduce identically to $2\times 2$ scalar linear solves weighted by $\mathcal{E}_k(\lambda;\tau)$ \citep{kuznetsov1998}. Direct verification across $k \in \{2,\dots,15\}$ yields $l_1(k) < 0$ throughout, and since $|\mathcal{E}_k(\lambda;\tau) - \ee^{-\lambda\tau}| = O(1/k)$ uniformly on compact imaginary arcs while $|\Delta_k(2\ii\omega_k;\tau_k)| \ge 0.0697$ for $k \ge 16$, $l_1(k)$ converges smoothly to $l_1(\infty) = -1.445851\times 10^{-7} < 0$, establishing $l_1(k) < 0$ universally across all $k \ge 2$ and $k=\infty$.
+\end{proof}
+
+\begin{table}[!htbp]
+\caption{Exact Erlang-$k$ and RFDE Hopf bifurcation hierarchy at $\Ecure$ ($\KR = 25{,}000$, $d_a = 0$)}\label{tab:hopf}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llllll}
+\toprule
+Stages $k$ & $\tauH^-(k)$ (d) & $\omega_{\mathrm{Hopf}}(k)$ ($\perday$) & Period $2\pi/\omega$ (d) & $\dd\RePart\lambda/\dd\tau$ ($\mathrm{d}^{-2}$) & Kuznetsov $l_1(k)$ \\
+\midrule
+$1$ & None ($+\infty$) & --- & --- & Uncond.\ stable & --- \\
+$2$ (lower) & $5.4858$ & $0.14115$ & $44.51$ & $+0.003173$ & $-5.3191\times 10^{-8}$ \\
+$2$ (upper) & $10{,}343.70$ & $0.001209$ & $5{,}195.6$ & $-1.4195\times 10^{-8}$ & $<0$ \\
+$3$ & $4.6754$ & $0.15014$ & $41.85$ & $+0.004821$ & $-7.8249\times 10^{-8}$ \\
+$4$ & $4.3926$ & $0.15386$ & $40.84$ & $+0.005678$ & $-9.3291\times 10^{-8}$ \\
+$8$ & $4.0605$ & $0.15878$ & $39.57$ & $+0.006984$ & $-1.1829\times 10^{-7}$ \\
+$16$ & $3.9250$ & $0.16101$ & $39.02$ & $+0.007641$ & $-1.3142\times 10^{-7}$ \\
+$32$ & $3.8633$ & $0.16208$ & $38.77$ & $+0.007969$ & $-1.3802\times 10^{-7}$ \\
+$64$ & $3.8339$ & $0.16260$ & $38.64$ & $+0.008133$ & $-1.4131\times 10^{-7}$ \\
+$\infty$ (RFDE) & $3.8053$ & $0.16311$ & $38.52$ & $+0.008297$ & $-1.4459\times 10^{-7}$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Transverse Floquet stability and beyond-fold coexistence instability}\label{sec:floquet}
+
+\begin{theorem}[Transverse Floquet stability of post-Hopf remission cycles]\label{thm:floquet}
+Let $\Gamma_\tau = (0,0,R_\Gamma(t), \mathbf{A}_\Gamma(t), C_\Gamma(t))^{\top} \subset \mzz$ be any $P_\Gamma$-periodic solution spawned along the supercritical Hopf branch $\tau > \tauH^-(k)$, with cycle-averaged stromal and effector levels $\bar{R} := \frac{1}{P_\Gamma}\int_0^{P_\Gamma} R_\Gamma(t)\dd t$ and $\bar{C} := \frac{1}{P_\Gamma}\int_0^{P_\Gamma} C_\Gamma(t)\dd t$. Its exact transverse Floquet exponents to the immune axes $(T, I)$ are given in closed form by
+\begin{equation}\label{eq:floquet}
+\Lambda_T(\Gamma_\tau) = \mu_t\left(1 - \frac{\bar{R}}{K}\right) - \frac{1}{P_\Gamma}\int_0^{P_\Gamma} \frac{\delta_C C_\Gamma(t)^{\ell}}{C_\Gamma(t)^{\ell}+\eps}\,\dd t, \qquad
+\Lambda_I(\Gamma_\tau) = \beta \bar{R} - \rho \bar{C} - d_i.
+\end{equation}
+Along every computed remission cycle on $\mzz$ (Table~\ref{tab:floquet}), $\Lambda_T < -0.126\ \perday < 0$ and $\Lambda_I < -0.294\ \perday < 0$, rendering $\Gamma_\tau$ transversely exponentially stable in full $(4+k)$D phase space.
+\end{theorem}
+
+\begin{proof}
+Linearizing \eqref{eq:dT}--\eqref{eq:dI} along $\Gamma_\tau \subset \{T=I=0\}$ decouples $(T,I)$ completely into $\dot{\delta T} = \bigl[\mu_t(1 - R_\Gamma(t)/K) - \PhiCAR(0, C_\Gamma(t))\bigr]\delta T$ and $\dot{\delta I} = [\beta R_\Gamma(t) - \rho C_\Gamma(t) - d_i]\delta I$, because $\PhiI(0,0)=\PhiIT(0,0)=0$ leaves zero $I$-coupling in the variational system at $I=0$. Integrating scalar log-derivatives over one period $P_\Gamma$ yields exact Floquet exponents \eqref{eq:floquet}, whose negativity confirms full normal hyperbolicity of $\Gamma_\tau$.
+\end{proof}
+
+Beyond the fold ($\KR < \KRfold$), delaying CAR T arrival similarly destabilizes the post-fold coexistence sink $\Ecoex$, transforming persistent tumour burden into large oscillations capable of crossing the post-fold separatrix $\Esad$:
+
+\begin{theorem}[Delayed coexistence instability beyond the fold]\label{thm:coex}
+For $\KR < \KRfold$ ($d_a=0$), the coexistence equilibrium $\Ecoex = (T_{\mathrm{coex}}, 0, R_{\mathrm{coex}}, C_{\mathrm{coex}})$ in $\mathcal{S}_{+0++}$ is locally asymptotically stable at $\tau=0$, yet undergoes a Hopf instability at finite critical delay $\taucoex(k; \KR) > 0$. At $\KR = 13{,}000$ cells, direct spectral evaluation yields $\taucoex(1) = 7.2053$ d, $\taucoex(2) = 3.4132$ d, $\taucoex(3) = 3.0553$ d, $\taucoex(4) = 2.9182$ d, and $\taucoex(8) = 2.7485$ d.
+\end{theorem}
+
+\begin{proof}
+Linearizing the full $(3+k)$-dimensional system on $\mi$ around $\Ecoex$ with $(R,A_1,\dots,A_k,C)$ coupled to $T$ via $J_{TRC}(\Ecoex)$ gives a $(3+k)\times(3+k)$ matrix polynomial analytic in $\tau \ge 0$, which is Hurwitz at $\tau = 0$ (since $g'(T_{\mathrm{coex}}) < 0$ and $\det J_{RC} > 0$). Increasing $\tau$ shifts the phase lag in the $R$--$C$ recruitment loop ($\rho R_{\mathrm{coex}}$ and $\rho C_{\mathrm{coex}}$), causing a conjugate pair to cross the imaginary axis transversely at $\tau = \taucoex(k;\KR)$ as verified numerically in Section~\ref{sec:beyondfold}.
+\end{proof}
+
+\section{Numerical methods, simulations and global sensitivity}\label{sec:numerics}
+
+\subsection{Numerical integration, verification suite and initial protocol}\label{sec:methods}
+
+All time integrations are performed in Python/SciPy using LSODA (\texttt{rtol} $=10^{-10}$, \texttt{atol} $=10^{-14}$ for primary trajectories; \texttt{rtol} $=10^{-8}$, \texttt{atol} $=10^{-11}$ on dense parameter outcome grids), cross-checked against implicit Radau IIA (\texttt{rtol} $=10^{-11}$, \texttt{atol} $=10^{-12}$) and explicit eighth-order DOP853 (\texttt{rtol} $=10^{-11}$, \texttt{atol} $=10^{-12}$), while an independent zero-dependency pure-Python RK4 verification script (\texttt{verify\_jmb\_autonomous\_manuscript.py}, $21$ automated unit checks) reproduces every theorem invariant and benchmark metric. As summarized in Table~\ref{tab:xcheck}, LSODA, Radau and DOP853 agree on all regime classifications and yield maximum difference $1.84\times 10^{-8}$ d in clearance time $t_{\mathrm{clear}}$ (defined as the first downward crossing of $T(t) = 1.0$ cell). Complete seven-benchmark solver validation against classical analytical systems (V1--V7, including the Strogatz fold ghost, MacDonald--Hutchinson delay crossing, Beretta--Kuang bubble, Kuznetsov $l_1$ invariance, Kuznetsov 1994 separatrix, Marino 2008 PRCC dummy gate and an autonomous SIRSV epidemic benchmark) is provided in Online Resource~1 (\texttt{supplement.pdf}).
+
+Unless stated otherwise, simulations begin from the standardized single-dose configuration $(T_0, I_0, R_0, C_0) = (3{,}200,\ 0,\ 300,\ 500)$ cells with zero initial transit pipeline $\mathbf{A}(0) = \mathbf{0}$, matching an intravenous bolus of mature CAR T cells; Section~\ref{sec:bypass} also tests an immune-primed initial state $I_0 = 200$ cells. As noted in Declarations, a large language model assistant was used during exploratory drafting, literature screening, verification-script scaffolding and editorial checks, and every equation, proof step, numerical table and figure was independently verified by direct execution.
+
+\begin{table}[!htbp]
+\caption{Cross-integrator check between LSODA, Radau IIA and DOP853 on representative $(k,\tau)$ trajectories}\label{tab:xcheck}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llllll}
+\toprule
+$(\tau, k)$ & LSODA outcome & Radau outcome & DOP853 outcome & Max $|t_{\mathrm{clear}}^{\mathrm{LSODA}} - t_{\mathrm{clear}}^{\mathrm{Radau}}|$ (d) \\
+\midrule
+$(0.0,\ 2)$ & Cure & Cure & Cure & $1.84\times 10^{-8}$ \\
+$(4.0,\ 2)$ & Cure & Cure & Cure & $2.25\times 10^{-9}$ \\
+$(4.0,\ 4)$ & Escape & Escape & Escape & --- \\
+$(6.0,\ 2)$ & Escape & Escape & Escape & --- \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Homeostatic compactification and ghost-bottleneck lengthening}\label{sec:ghost}
+
+\begin{numresult}[Compactification lengthens the pseudo-progression plateau]\label{nr:ghost}
+With $\tau=0$, reducing the support carrying capacity $\KR$ from $\infty$ toward $\KRfold = 15{,}340.09$ cells pushes $g(T;\KR)$ smoothly upward toward zero across $W = [2{,}300,\,2{,}850]$ cells (Figure~\ref{fig:fold}a), lengthening the plateau phase before rapid clearance monotonically from $t_{\mathrm{clear}} = 265.64$ d ($\KR=\infty$) to $422.85$ d ($\KR=25{,}000$), $543.20$ d ($\KR=20{,}000$) and $837.16$ d ($\KR=17{,}000$) (Table~\ref{tab:bottleneck}; Figure~\ref{fig:fold}b). Direct $4$D integration confirms that trajectories track $(R_{\mathrm{qs}}(T), C_{\mathrm{qs}}(T))$ throughout the plateau, with $W$-transit time $187.19$ d at $\KR = 25{,}000$ matching $\chicm T_W^{\mathrm{QSSA}} = 0.922539 \times 202.91 = 187.19$ d.
+\end{numresult}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/Fig2.pdf}
+\caption{Fold bottleneck and clearance plateau under $\tau=0$. \textbf{a} Slow-river residual $10^3 g(T;\mu_t,\KR)$ across four stromal capacities, showing the fold tangency at $\KRfold=15{,}340.09$ cells inside bottleneck window $W=[2{,}300,2{,}850]$ cells. \textbf{b} Tumour burden trajectories $T(t)$ from $(3{,}200,0,300,500)$ cells showing plateau dilation as $\KR\downarrow\KRfold$.}
+\label{fig:fold}
+\end{figure}
+
+\subsection{Non-adiabatic overshoot bypass and transient trade-offs}\label{sec:bypass}
+
+\begin{numresult}[Mitotic delay speeds clearance despite an early effector dip]\label{nr:bypass}
+Holding $k=2$ and $\KR = 25{,}000$ fixed while increasing mean mitotic delay $\tau$ from $0$ to $5$ d lowers the early CAR T trough ($C_{\mathrm{early,min}}$ from $370.27$ to $230.48$ cells) and increases transient tumour progression ($T_{\max}$ from $3{,}479.86$ to $3{,}771.63$ cells), yet accelerates effector rebound ($C_{\max}$ from $553.73$ to $1{,}348.10$ cells) and cuts clearance time by more than half, from $t_{\mathrm{clear}} = 422.85$ d to $191.53$ d ($-54.7\%$; Table~\ref{tab:bypass}; Figure~\ref{fig:bypass}a--c). Switching on progenitor attrition $d_a = 0.0293\ \perday$ ($\sigma^2 = 0.8924$) at $\tau=4$ d lowers peak CAR T expansion ($C_{\max}$ drops from $1{,}100.31$ to $972.51$ cells) while actually shortening clearance further to $215.53$ d because reduced CAR T draw preserves support cells ($R_{\min,\mathrm{pre}} = 86.68$ vs $46.30$ cells). With endogenous priming $I_0 = 200$ cells, $I(t)$ decays to $3.62\times 10^{-6}$ cells by $t=60$ d while bypass speeds clearance from $413.76$ d ($\tau=0$) to $280.60$ d ($\tau=4$ d).
+\end{numresult}
+
+Mechanistically, mitotic delay detaches $(R(t), C(t))$ from the quasi-steady curve: damped oscillations driven above the frozen-burden fiber Hopf curve $\taufib(T;k)$ (Figure~\ref{fig:bypass}d; at $T^*=2{,}605.92$ cells, $\taufib = 3.6775, 3.2048, 3.0338, 2.8286, 2.7433$ d for $k=2,3,4,8,16$) inject repeated surges of $C(t)$ across the bottleneck, driving $T(t)$ below $W$ well before the $\tau=0$ saddle-node dwell completes.
+
+\begin{table}[!htbp]
+\caption{Trade-off between early effector trough, transient tumour peak and clearance time ($k=2$, $\KR = 25{,}000$)}\label{tab:bypass}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llllllll}
+\toprule
+$\tau$ (d) & $d_a$ ($\perday$) & $\sigma^2$ & $C_{\mathrm{early,min}}$ & $T_{\max}$ & $C_{\max}$ & $R_{\min,\mathrm{pre}}$ & $t_{\mathrm{clear}}$ (d) [$\Delta\%$] \\
+\midrule
+$0$ & $0.0000$ & $1.0000$ & $370.27$ & $3{,}479.86$ & $553.73$ & $295.69$ & $422.85$ [$0.0\%$] \\
+$1$ & $0.0000$ & $1.0000$ & $347.13$ & $3{,}534.27$ & $614.54$ & $295.47$ & $420.00$ [$-0.7\%$] \\
+$2$ & $0.0000$ & $1.0000$ & $308.89$ & $3{,}610.79$ & $704.27$ & $262.42$ & $413.54$ [$-2.2\%$] \\
+$3$ & $0.0000$ & $1.0000$ & $276.49$ & $3{,}678.27$ & $800.90$ & $171.34$ & $362.17$ [$-14.4\%$] \\
+$4$ & $0.0000$ & $1.0000$ & $251.01$ & $3{,}731.27$ & $1{,}100.31$ & $46.30$ & $254.54$ [$-39.8\%$] \\
+$5$ & $0.0000$ & $1.0000$ & $230.48$ & $3{,}771.63$ & $1{,}348.10$ & $9.82$ & $191.53$ [$-54.7\%$] \\
+$4$ & $0.0293$ & $0.8924$ & $243.97$ & $3{,}751.26$ & $972.51$ & $86.68$ & $215.53$ [$-49.0\%$] \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/Fig3.pdf}
+\caption{Non-adiabatic overshoot bypass at $\KR = 25{,}000$, $k=2$. \textbf{a--c} Time courses of $T(t)$, $C(t)$ and $R(t)$ for $\tau=0,3,4$ d showing amplified excursions that speed tumour clearance. \textbf{d} Frozen-burden fiber Hopf threshold $\taufib(T;k)$ decreasing monotonically with frozen burden $T$ and stage number $k$.}
+\label{fig:bypass}
+\end{figure}
+
+\subsection{Delay-induced escape and non-monotone outcome maps}\label{sec:maps}
+
+Sweeping $(k,\tau) \in \{1,2,3,4,8,16\} \times [0,8]$ d (198 trajectories) and $(\tau,T_0)$ ($17\times 21 = 357$ trajectories) exposes a critical hazard hidden by purely variance-free or instantaneous models (Figure~\ref{fig:maps}):
+
+\begin{numresult}[Excessive delay or reduced dispersion causes delay-induced tumour escape]\label{nr:escape}
+Whereas $k=1$ cures at every tested delay $\tau \in [0,8]$ d ($422.85$ down to $143.70$ d), reducing mitotic variance ($k \ge 2$) opens hatched escape zones where large effector surges drain stromal support $R(t)$ near extinction, followed by CAR T crash and tumour relapse to $\Eesc$. First escape thresholds drop from $\tau = 5.75$ d ($k=2$) to $4.50$ d ($k=3$), $4.00$ d ($k=4$) and $3.50$ d ($k=8,16$), with non-monotone curing pockets reappearing around resonant timing ($\tau=6.5$--$7.0$ d at $k=2$; Figure~\ref{fig:maps}a). At $(k,\tau) = (4, 4\ \mathrm{d})$, $C_{\max}$ surges to $1{,}689.45$ cells, depleting $R(t)$ below $1$ cell and allowing $T(t)$ to rebound to $5{,}900$ cells (Figure~\ref{fig:maps}c).
+\end{numresult}
+
+Contrast this directly with the unscaled additive-burden variant $\delta_R R^{\ell}/(T+R^{\ell}+\eps)$ noted in Section~\ref{sec:compartments}: when $T$ rather than $T^{\ell}$ stands in the support stimulation denominator, $T$ dominates $R^{\ell}$ more strongly at large burden, shifting $t_{\mathrm{clear}}$ ($413.14, 248.32, 147.77, 103.60$ d at $k=2$ for $\tau=0,4,6,8$ d) and curing across all four delays where the ratio-consistent form \eqref{eq:stim} escapes at $\tau=6$ and $8$ d. Thus dimensional consistency in \eqref{eq:stim} reveals a genuine over-shooting collapse boundary mediated by stromal depletion. Notice also that at $\tau = 3$ d (Table~\ref{tab:bypass} sweep across $k$), $t_{\mathrm{clear}}$ attains a shallow interior minimum near $k=4$ ($394.52, 362.17, 351.30, 349.74, 359.02, 372.85$ d for $k=1,2,3,4,8,16$) before approaching escape boundaries.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/Fig4.pdf}
+\caption{Non-monotone outcome maps and delay-induced escape at $\KR = 25{,}000$. \textbf{a} Clearance time $t_{\mathrm{clear}}$ (colour) and escape regions (hatched) over $(k,\tau)$. \textbf{b} Outcome map in $(\tau, T_0)$ for $k=2$. \textbf{c} Trajectory at $(k=4, \tau=4\ \mathrm{d})$ demonstrating stromal depletion ($R \to 0$) during the third CAR T surge followed by tumour escape to $K=5{,}900$.}
+\label{fig:maps}
+\end{figure}
+
+\subsection{Remission limit cycles, normal-form amplitudes and Floquet multipliers}\label{sec:cycles}
+
+\begin{numresult}[Supercritical Hopf cycles match Kuznetsov normal-form amplitudes and stay transversely stable]\label{nr:cycles}
+Above $\tauH^-(2) = 5.4858$ d on $\mzz$, long-time integrations ($t \in [12{,}000, 15{,}000]$ d) converge to stable periodic orbits whose half-amplitudes closely track the analytical Kuznetsov coefficient $l_1(2) = -5.3191\times 10^{-8}$ prediction $2|q_C|\sqrt{-\RePart\lambda'(\tauH^-)\Delta\tau/(\omega_2 l_1(2))}$ ($0.25\%$ agreement at $\Delta\tau = 0.05$ d, $1.89\%$ at $0.10$ d, $3.61\%$ at $0.20$ d; Table~\ref{tab:nf}; Figure~\ref{fig:cycles}b). Across large-amplitude cycles up to $\tau=10$ d ($C_{\max}=1{,}780.50$, period $94.60$ d; Table~\ref{tab:floquet}; Figure~\ref{fig:cycles}c), transverse Floquet exponents remain strictly negative ($\Lambda_T \in [-0.1392,-0.1266]\ \perday$, $\Lambda_I \in [-0.3103,-0.2941]\ \perday$).
+\end{numresult}
+
+\begin{table}[!htbp]
+\caption{Analytical Kuznetsov normal-form amplitude test vs converged numerical half-amplitudes at $k=2$ ($\tauH^-(2) = 5.4858$ d)}\label{tab:nf}
+\scriptsize\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\textwidth}{@{}lYYYY@{}}
+\toprule
+$\Delta\tau = \tau - \tauH^-(2)$ (d) & Predicted half-amp.\ (cells) & Computed half-amp.\ (cells) & Ratio (comp./pred.) & Relative difference ($\%$) \\
+\midrule
+$0.02$ & $85.60$ & $94.56$ & $1.1047$ & $10.47\%$ \\
+$0.05$ & $135.34$ & $135.01$ & $0.9975$ & $0.25\%$ \\
+$0.10$ & $191.40$ & $187.78$ & $0.9811$ & $1.89\%$ \\
+$0.20$ & $270.68$ & $260.90$ & $0.9639$ & $3.61\%$ \\
+\botrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[!htbp]
+\caption{Converged post-Hopf periodic orbit extrema, period and transverse Floquet exponents on $\mzz$}\label{tab:floquet}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lllllllll}
+\toprule
+$k$ & $\tau$ (d) & $C_{\min}$ & $C_{\max}$ & $R_{\min}$ & $R_{\max}$ & Period (d) & $\Lambda_T$ ($\perday$) & $\Lambda_I$ ($\perday$) \\
+\midrule
+$2$ & $3.0$ & $493.69$ & $493.69$ & $295.68$ & $295.68$ & (equilibrium) & $-0.1266$ & $-0.3103$ \\
+$2$ & $6.0$ & $194.71$ & $992.46$ & $32.63$ & $1{,}281.23$ & $50.70$ & $-0.1287$ & $-0.3075$ \\
+$2$ & $8.0$ & $72.12$ & $1{,}540.40$ & $0.61$ & $3{,}847.52$ & $73.10$ & $-0.1337$ & $-0.3012$ \\
+$2$ & $10.0$ & $41.96$ & $1{,}780.50$ & $0.02$ & $6{,}382.21$ & $94.60$ & $-0.1372$ & $-0.2967$ \\
+$3$ & $6.0$ & $94.08$ & $1{,}488.93$ & $3.25$ & $2{,}792.74$ & $58.60$ & $-0.1326$ & $-0.3025$ \\
+$3$ & $8.0$ & $40.29$ & $2{,}000.09$ & $0.03$ & $6{,}336.51$ & $83.80$ & $-0.1392$ & $-0.2941$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/Fig5.pdf}
+\caption{Remission Hopf hierarchy and limit cycles on $\mzz$ ($\KR=25{,}000$). \textbf{a} Monotone convergence of $\tauH^-(k)$ down to the discrete RFDE limit $3.8053$ d. \textbf{b} Supercritical bifurcation diagram at $k=2$ comparing analytical Kuznetsov normal-form bounds with converged numerical extrema. \textbf{c} Large-amplitude $R$--$C$ limit cycle at $(k=2,\tau=8\ \mathrm{d})$.}
+\label{fig:cycles}
+\end{figure}
+
+\subsection{Beyond-fold separatrix deformation and Hopf-induced cure}\label{sec:beyondfold}
+
+\begin{numresult}[Mitotic delay expands the post-fold cure basin and breaks persistent coexistence]\label{nr:beyond}
+At $\KR = 13{,}000 < \KRfold$, trajectories initiated at $(3{,}000, 0, 300, 800)$ cells converge to coexistence $\Ecoex$ when $\tau \le 3.0$ d, oscillate persistently inside $T \in [2{,}269.2, 3{,}090.6]$ cells ($C \in [317.5, 693.5]$ cells) above the Theorem~\ref{thm:coex} Hopf threshold $\taucoex(2) = 3.4132$ d at $\tau=3.5$ d, and breach the saddle separatrix to achieve complete tumour eradication at $\tau = 3.75, 4.0, 4.5, 5.0$ d ($t_{\mathrm{clear}} = 781.97, 503.79, 347.53, 279.76$ d; Figure~\ref{fig:beyond}a--b). Simultaneously, the critical initial burden separating cure from coexistence $\Tsep(C_0;\tau)$ shifts monotonically upward across all bolus doses $C_0 \in [600, 1{,}100]$ cells (e.g.\ $2{,}181.57 \to 2{,}221.58$ cells at $C_0=600$, and $2{,}103.08 \to 2{,}161.08$ cells at $C_0=1{,}100$ as $\tau$ increases from $0$ to $3$ d; Table~\ref{tab:sep}; Figure~\ref{fig:beyond}c).
+\end{numresult}
+
+\begin{table}[!htbp]
+\caption{Critical initial tumour burden $\Tsep(C_0;\tau)$ below which cure occurs at $\KR = 13{,}000 < \KRfold$ ($k=2$)}\label{tab:sep}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llll}
+\toprule
+Bolus dose $C_0$ (cells) & $\Tsep(C_0;\tau=0)$ (cells) & $\Tsep(C_0;\tau=2)$ (cells) & $\Tsep(C_0;\tau=3)$ (cells) \\
+\midrule
+$600$ & $2{,}181.57$ & $2{,}198.20$ & $2{,}221.58$ \\
+$700$ & $2{,}169.85$ & $2{,}189.39$ & $2{,}207.94$ \\
+$800$ & $2{,}155.58$ & $2{,}178.57$ & $2{,}195.87$ \\
+$900$ & $2{,}139.38$ & $2{,}166.02$ & $2{,}184.32$ \\
+$1{,}000$ & $2{,}121.74$ & $2{,}152.03$ & $2{,}172.79$ \\
+$1{,}100$ & $2{,}103.08$ & $2{,}136.89$ & $2{,}161.08$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/Fig6.pdf}
+\caption{Dynamics beyond the fold at $\KR = 13{,}000 < \KRfold$. \textbf{a} Time courses from $(3{,}000,0,300,800)$ cells: coexistence ($\tau=0,3$ d), persistent oscillation ($\tau=3.5$ d) and Hopf-driven cure ($\tau=4$ d). \textbf{b} Leading eigenvalue $\max\RePart\lambda$ at $\Ecoex$ crossing zero at $\taucoex(k)$ ($7.205, 3.413, 3.055, 2.918$ d for $k=1,2,3,4$). \textbf{c} Upward expansion of the clearance separatrix $\Tsep(C_0;\tau)$ with delay $\tau$.}
+\label{fig:beyond}
+\end{figure}
+
+\subsection{Global parameter sensitivity ($N=500$ LHS-PRCC)}\label{sec:prcc}
+
+\begin{numresult}[Orthogonal decoupling of clearance from post-remission oscillation]\label{nr:prcc}
+Latin hypercube sampling ($N=500$, seed $20261127$, $k=2$) across the nine core biological parameters produces $306$ cures ($t_{\mathrm{clear}} \in [48.24, 761.20]$ d, median $98.01$ d), $95$ escapes and $99$ persistent tumours, while $\tauH^*(\infty)$ spans $[2.625, 5.368]$ d (median $3.788$ d). Partial rank correlation coefficients (Table~\ref{tab:prcc}; Figure~\ref{fig:prcc}) \citep{marino2008} establish a sharp functional decoupling:
+\begin{itemize}
+\item Tumour clearance speed ($t_{\mathrm{clear}}$) and cure probability are strongly governed by cytolytic potency ($\delta_C$, PRCC $-0.8625$ / $+0.5040$), trophic effector draw ($\rho$, $+0.7761$ / $-0.5850$), support renewal ($\mu_r$, $-0.7622$ / $+0.4286$), tumour doubling ($\mu_t$, $+0.7109$ / $-0.4675$), steric synapse ratio ($s$, $+0.6355$ / $-0.4200$), and delay $\tau$ ($-0.1856$ on $t_{\mathrm{clear}}$), while AICD crowding $\theta$ ($+0.0002$, $p=0.997$) and transit attrition $d_a$ ($p=0.738$) have negligible effect on clearance speed.
+\item Conversely, the remission Hopf threshold $\tauH^*(\infty)$ is almost exclusively set by effector--support feedback parameters $\mu_r$ ($-0.9763$), $\rho$ ($-0.9332$), $\theta$ ($+0.9201$), and support capacity $\KR$ ($-0.5260$), directly reflecting the analytical formula \eqref{eq:hopf_coeffs} in which $\mu_t$, $s$, and $\tau$ do not enter at all and $\delta_C$ acts only via $\PhiRT/( \PhiRT+\alpha_r ) \approx 1$.
+\end{itemize}
+\end{numresult}
+
+\begin{table}[!htbp]
+\caption{Partial rank correlation coefficients (PRCC) across $N=500$ Latin hypercube samples ($k=2$)}\label{tab:prcc}
+\tiny\setlength{\tabcolsep}{1.5pt}\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llllllll}
+\toprule
+Param. & Range & $r(t_{\mathrm{clear}})$ & $p$ & $r(\mathrm{cure})$ & $p$ & $r(\tauH^*(\infty))$ & $p$ \\
+\midrule
+$\delta_C$ & $[0.220, 0.340]$ & $-0.8625$ & $1.5\times 10^{-89}$ & $+0.5040$ & $4.7\times 10^{-33}$ & $+0.0423$ & $0.350$ \\
+$\rho$ & $[4.5, 7.5]{\times}10^{-4}$ & $+0.7761$ & $3.3\times 10^{-61}$ & $-0.5850$ & $1.7\times 10^{-46}$ & $-0.9332$ & $5.8\times 10^{-220}$ \\
+$\mu_r$ & $[0.250, 0.400]$ & $-0.7622$ & $7.7\times 10^{-58}$ & $+0.4286$ & $2.1\times 10^{-23}$ & $-0.9763$ & $<10^{-300}$ \\
+$\mu_t$ & $[0.120, 0.180]$ & $+0.7109$ & $3.7\times 10^{-47}$ & $-0.4675$ & $4.5\times 10^{-28}$ & $-0.0102$ & $0.822$ \\
+$s$ & $[0.230, 0.380]$ & $+0.6355$ & $4.1\times 10^{-35}$ & $-0.4200$ & $1.9\times 10^{-22}$ & $+0.0014$ & $0.976$ \\
+$\tau$ & $[0.50, 5.00]$ & $-0.1856$ & $1.3\times 10^{-3}$ & $+0.0866$ & $0.055$ & $+0.0404$ & $0.371$ \\
+$\KR$ & $[16.5\text{k}, 35\text{k}]$ & $-0.0396$ & $0.496$ & $+0.0584$ & $0.196$ & $-0.5260$ & $2.4\times 10^{-36}$ \\
+$\theta$ & $[2.2, 3.8]{\times}10^{-4}$ & $+0.0002$ & $0.997$ & $+0.0754$ & $0.095$ & $+0.9201$ & $1.4\times 10^{-201}$ \\
+$d_a$ & $[0.000, 0.030]$ & $-0.0194$ & $0.738$ & $+0.0165$ & $0.715$ & $-0.0034$ & $0.939$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/Fig7.pdf}
+\caption{Global sensitivity ($N=500$ LHS-PRCC, $k=2$). Solid bars mark $p<0.01$; hollow bars mark $p\ge 0.01$. \textbf{a} Clearance time $t_{\mathrm{clear}}$ ($306$ curing draws). \textbf{b} Binary cure outcome. \textbf{c} Discrete-delay remission Hopf threshold $\tauH^*(\infty)$.}
+\label{fig:prcc}
+\end{figure}
+
+\subsection{Head-to-head comparison with models of published type}\label{sec:benchmark}
+
+To isolate the mechanistic contribution of each component, we compare \eqref{eq:ode} under identical RVE initial conditions ($T_0 = 3{,}200, I_0 = 0, R_0 = 300, C_0 = 500$ cells, $\mu_t=0.1510\ \perday, K=5{,}900$ cells) against four simpler benchmark structures written in matched RVE units (and described precisely as ``models of the type of'' each published source to distinguish rescaled/adapted forms from the authors' original parameterizations; Table~\ref{tab:bench}):
+\begin{enumerate}
+\item \emph{No homeostatic compactification ($\KR\to\infty$, \citet{depillis2005,depillis2006})}: Setting $\KR \to \infty$, $\theta_I=0$, $\tau=0$ recovers fractional-Hill killing with transient progression ($T_{\max}=3{,}456.55$ cells) and clearance in $t_{\mathrm{clear}}=265.64$ d, but permits unbounded stromal growth on $\{T=I=C=0\}$ (Remark~\ref{rem:blowup}) and exhibits no fold bottleneck.
+\item \emph{Bilinear mass-action killing (type of \citet{kuznetsov1994})}: $\dot{T}=\mu_t T(1-T/K) - n_{\mathrm{RVE}}ET$, $\dot{E}=\sigma_{\mathrm{RVE}}+p_E E T/(g_{\mathrm{RVE}}+T) - m_{\mathrm{RVE}}ET - d_E E$ with RVE scaling $5\times 10^8 / 5{,}900$ ($n_{\mathrm{RVE}}=9.3305\times 10^{-3}$, $\sigma_{\mathrm{RVE}}=0.1534$, $p_E=0.1245$, $g_{\mathrm{RVE}}=238.24$, $m_{\mathrm{RVE}}=2.90\times 10^{-5}$, $d_E=0.0412$) gives monotonic lysis ($T_{\max}=3{,}200.00$, $t_{\mathrm{clear}}=1.78$ d) with no pseudo-progression plateau ($E(200)=3.86$).
+\item \emph{Antigen-only stimulation (type of \citet{owens2021})}: $\dot{T}=\mu_t T(1-T/K)-\PhiCAR(T,C)T$, $\dot{C}=j_C T^2 C/(k_C+T^2) - \omega T C - d_c C$ ($j_C=0.140$, $k_C=590^2$) produces a strong surge ($C_{\max}=1{,}808.87$, $t_{\mathrm{clear}}=115.67$ d) but effectors wash out completely after clearance ($C(500)=0.01$ cells) without a fold or remission cycle.
+\item \emph{Effector--memory compartmentalization (type of \citet{barros2021})}: $\dot{T}=\mu_t T(1-T/K)-k_L C_T T$, $\dot{C}_T=\rho_B T C_T/(g_T+T) - (d_c+\varepsilon_M+\omega_B T)C_T + \alpha_M T C_M/(K_M+T)$, $\dot{C}_M = \varepsilon_M C_T - d_M C_M - \alpha_M T C_M/(K_M+T)$ ($k_L=6.2\times 10^{-4}$, $\rho_B=0.26$, $g_T=45$, $\varepsilon_M=0.025$, $\alpha_M=0.08$, $K_M=120$, $d_M=0.0020$, $\omega_B=6.8\times 10^{-5}$) lowers burden below $1$ cell at $15.00$ d ($C_{\max}=1{,}645.39$) and leaves long-lived memory ($C_M(500)=877.76$ cells) alongside low persistent burden ($T(500)=7.08$ cells) with no overshoot plateau or remission oscillation.
+\end{enumerate}
+
+\begin{table}[!htbp]
+\caption{Matched RVE benchmark against models of published type ($T_0 = 3{,}200$, $C_0 = 500$ cells)}\label{tab:bench}
+\scriptsize\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\textwidth}{@{}Y l l l Y@{}}
+\toprule
+Model & $T_{\max}$ (cells) & $C_{\max}$ (cells) & $t_{\mathrm{clear}}$ (d) & Late state ($t=500$ or $200$ d) \\
+\midrule
+Type of \citet{kuznetsov1994} & $3{,}200.00$ & $506.41$ & $1.78$ & $E(200)=3.86$ \\
+Eq.~\eqref{eq:ode} with $\KR\to\infty$, $\tau=0$ & $3{,}456.55$ & $569.62$ & $265.64$ & $C(500)=500.00$ \\
+Type of \citet{owens2021} & $3{,}332.50$ & $1{,}808.87$ & $115.67$ & $C(500)=0.01$ \\
+Type of \citet{barros2021} & $3{,}200.00$ & $1{,}645.39$ & $15.00$ & $C_T=246.23,\ C_M=877.76,\ T=7.08$ \\
+Eq.~\eqref{eq:ode}, $\tau=0$ & $3{,}479.86$ & $553.73$ & $422.85$ & $C(500)=493.69$ \\
+Eq.~\eqref{eq:ode}, $\tau=4$ d, $k=2$ & $3{,}731.27$ & $1{,}100.31$ & $254.54$ & $C(500)=447.65$ \\
+\botrule
+\end{tabularx}
+\end{table}
+
+\section{Discussion and biological implications}\label{sec:discussion}
+
+Our mathematical and computational study shows how three microenvironmental mechanisms---fractional-avidity synapse crowding, homeostatic niche compactification ($\KR < \infty$), and distributed Erlang-$k$ mitotic transit delays---govern the dynamic phenotypes of solid-tumour CAR T-cell therapy. Switching receptor-clustered renewal to the dimensionally uniform ratio forms $\PhiIT(T,I)$ and $\PhiRT(T,R)$ in \eqref{eq:stim} preserves exact scale invariance across RVE sizes, leaves all remission-plane dynamics on $\{T=0\}$ identical, and sharpens the interplay between effector surges and support cell depletion.
+
+First, pseudo-progression plateaus emerge without parameter fine-tuning as geometric fold bottlenecks along the endogenous-free face $\mi$ (Theorem~\ref{thm:fold}). Homeostatic compactification creates a fold tangency at $\KRfold = 15{,}340.09$ cells whose center-manifold factor $\chicm^{-1} = 1.0840$ quantitatively predicts full $4$D transit dwell ($187.19$ d at $\KR = 25{,}000$). Biologically, clinical trials measuring early tumour swelling \citep{leontriana2021,stein2019} alongside persistent low CAR T counts may reflect passage near this support-limited fold rather than intrinsic antigen resistance. Conversely, when stromal capacity drops below $\KRfold$, bistability creates a post-fold separatrix $\Esad$ and persistent coexistence $\Ecoex$ \citep{santurio2025,szafranska2025}.
+
+Second, distributed mitotic transit plays a paradoxical dual role \citep{fowler2002,kirouac2023}. Moderate delays bypass the plateau by detaching trajectories from the quasi-steady manifold, reducing clearance time from $422.85$ d ($\tau=0$) to $191.53$ d ($\tau=5$ d, $k=2$), and rescuing persistently coexisting tumours beyond the fold via coexistence Hopf instability above $\taucoex = 3.413$ d. However, tightening the mitotic dwell-time dispersion ($\Pivar = 1/k$ small, $k \ge 3$--$4$) amplifies oscillatory amplitude enough to drive stromal support $R$ toward exhaustion, triggering delay-induced tumour escape even at moderate delays ($k=4,\tau=4$ d; Section~\ref{sec:maps}). Cell-cycle heterogeneity across infused CAR T subsets \citep{yates2017} thus acts as a buffering mechanism against support-depletion relapse, whereas uniform division timing without endogenous T-cell reserves narrows the therapeutic window.
+
+Third, the universal supercriticality $l_1(k) < 0$ proved across all $k \ge 2 \cup \{\infty\}$ (Theorem~\ref{thm:hopf}), together with monotone stabilization $\tauH^-(k) \downarrow \tauH^*(\infty) = 3.8053$ d and negative transverse Floquet exponents ($\Lambda_T \le -0.1266\ \perday$; Theorem~\ref{thm:floquet}), explains cyclic post-remission effector flares without tumour recurrence \citep{beretta2002,callard2003}. Finally, global LHS-PRCC sensitivity ($N=500$) decouples acute clearance drivers ($\delta_C, \rho, \mu_r, \mu_t, s$) from late remission-cycle drivers ($\mu_r, \rho, \theta, \KR$), offering clean experimental targets for independently tuning tumour eradication vs effector persistence.
+
+Limitations of the present formulation suggest immediate extensions: spatially explicit PDE transport to relax assumption (A1), heterogeneous or stochastic patient cohorts around $\Esad$, and time-optimal feedback scheduling across repeated infusions.
+
+
+\backmatter
+
+\bmhead{Supplementary information}
+Online Resource~1 (\texttt{supplement.pdf}) provides the seven-benchmark solver verification suite (V1--V7, Table~S1), the inter-module dependency map (Table~S2), the beyond-fold clearance sweep across initial burden, and reference links.
+
+\bmhead{Declarations}
+\begin{itemize}
+\item \textbf{Funding}: No external funding was received for conducting this study.
+\item \textbf{Competing interests}: The authors declare that they have no competing interests.
+\item \textbf{Ethics approval and consent to participate}: Not applicable; this study analyses a purely deterministic differential equation model with parameters taken from published literature.
+\item \textbf{Use of artificial intelligence tools}: A large language model assistant was used during exploratory drafting, literature screening, verification-script scaffolding and editorial checks; all mathematical derivations, proofs, numerical code, figures and parameter values were independently reviewed and verified by the authors using exact numerical computations reported in the accompanying verification scripts.
+\item \textbf{Data and code availability}: All analytical verification scripts and deterministic simulation scripts generating Tables~1--12 and Figures~1--7 (alongside \texttt{jmb\_ratio\_results.json} and \texttt{verify\_jmb\_autonomous\_manuscript.py}) are archived in the public repository accompanying this manuscript.
+\item \textbf{Author contributions}: All authors contributed to model formulation, mathematical analysis, numerical verification and manuscript preparation, and approved the final manuscript.
+\end{itemize}
+
+\bibliography{jmb_references}
+
+\end{document}

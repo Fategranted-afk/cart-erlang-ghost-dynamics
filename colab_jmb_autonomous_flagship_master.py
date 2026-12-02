@@ -2216,6 +2216,37 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             dz = rhs_erlang(0.0, z_bd, self.p, tau=2.5, k=2)
             self.assertGreaterEqual(dz[idx], 0.0)
 
+        # Corollary 1: Regularized origin E_0 decoupling & two-scale stromal threshold R_reg^0
+        self.assertEqual(rhs_erlang(0.0, [0.0] * 6, self.p, tau=2.5, k=2), [0.0] * 6)
+        s_r_star = math.sqrt(self.p["alpha_r"] * self.p["d_r"] / (self.p["mu_r"] - self.p["d_r"]))
+        R_reg0 = (self.p["eps"] * s_r_star / (self.p["delta_C"] - s_r_star)) ** (1.0 / self.p["l"])
+        self.assertAlmostEqual(R_reg0, 1.457916e-12, places=16)
+        self.assertAlmostEqual(rhs_4d(0.0, [0.0, 0.0, R_reg0, 0.0], self.p)[2] / R_reg0, 0.0, places=6)
+        self.assertAlmostEqual(rhs_4d(0.0, [0.0, 0.0, 1.0e-14, 0.0], self.p)[2] / 1.0e-14, -self.p["d_r"], delta=1.0e-5)
+        self.assertGreater(rhs_4d(0.0, [0.0, 0.0, 1.0, 0.0], self.p)[2] / 1.0, 0.299)
+        h_o = 1.0e-9
+        self.assertAlmostEqual(rhs_4d(0.0, [h_o, 0.0, 0.0, 0.0], self.p)[0] / h_o, self.p["mu_t"], delta=1.0e-6)
+        self.assertAlmostEqual(rhs_4d(0.0, [0.0, 0.0, 0.0, h_o], self.p)[3] / h_o, -self.p["d_c"], delta=1.0e-6)
+
+        # Corollary 2: E_esc = (K, 0, 0, 0) Hurwitz spectrum & epsilon-independent ratio quenching
+        K = self.p["K"]
+        self.assertEqual(rhs_erlang(0.0, [K, 0.0, 0.0, 0.0, 0.0, 0.0], self.p, tau=2.5, k=2), [0.0] * 6)
+        q_c1 = phi_CAR(K, 1.0e-4, self.p) * K / 1.0e-4
+        q_c2 = phi_CAR(K, 1.0e-8, self.p) * K / 1.0e-8
+        self.assertLess(q_c2, q_c1)
+        self.assertLess(q_c2, 5.0e-4)
+        self.assertAlmostEqual(math.log(q_c2 / q_c1) / math.log(1.0e-4), self.p["l"] - 1.0, delta=1.0e-3)
+        self.assertLess(phi_IT2(K, 1.0e-3, self.p), 1.0e-16)
+        self.assertLess(phi_RT2(K, 1.0e-3, self.p), 1.0e-16)
+        p_zero_eps = dict(self.p, eps=0.0)
+        self.assertLess(phi_IT2(K, 1.0e-3, p_zero_eps), 1.0e-16)
+        self.assertLess(phi_RT2(K, 1.0e-3, p_zero_eps), 1.0e-16)
+        h_e = 1.0e-8
+        self.assertAlmostEqual(rhs_4d(0.0, [K + h_e, 0.0, 0.0, 0.0], self.p)[0] / h_e, -self.p["mu_t"], delta=1.0e-4)
+        self.assertAlmostEqual(rhs_4d(0.0, [K, h_e, 0.0, 0.0], self.p)[1] / h_e, -self.p["d_i"], delta=1.0e-6)
+        self.assertAlmostEqual(rhs_4d(0.0, [K, 0.0, h_e, 0.0], self.p)[2] / h_e, -self.p["d_r"], delta=1.0e-6)
+        self.assertAlmostEqual(rhs_4d(0.0, [K, 0.0, 0.0, h_e], self.p)[3] / h_e, -(self.p["d_c"] + self.p["omega"] * K), delta=1.0e-6)
+
     def test_02_global_dissipativity_and_weighted_cascade_functional(self):
         """Theorem 2: Unconditional compact global absorbing bounds and W_C dissipation at d_a = 0."""
         R_max_glob = self.p["K_R"] * (1.0 - self.p["d_r"] / self.p["mu_r"])

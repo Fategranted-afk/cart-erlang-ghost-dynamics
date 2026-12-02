@@ -38,10 +38,11 @@ Before running the autonomous CAR T-cell model (Eq. (3) of the main article), th
 
 | Result | Upstream prerequisites | Downstream dependents |
 | :--- | :--- | :--- |
-| Theorem 1 (Regularity and Nagumo) | Model Eqs. (1)–(3) | Theorem 2, Theorem 4 (axes), $\mathcal{M}_I, \mathcal{M}_{00}$ invariance |
+| Theorem 1 (Regularity and Nagumo) | Model Eqs. (1)–(3) | Corollaries 1–2, Theorem 2, $\mathcal{M}_I, \mathcal{M}_{00}$ invariance |
+| Corollaries 1–2 ($E_0$ saddle, $E_{\mathrm{esc}}$ sink) | Theorem 1, Eqs. (1)–(3) | Theorem 4 (Table 3 spectra, cure threshold) |
 | Theorem 2 (Global attractor) | Theorem 1, $K_R<\infty$ | Theorem 3(2)–(3), boundedness of PRCC/maps |
 | Theorem 3 (Little's Law and limits) | Theorem 2, Eqs. (3)–(4) | Theorem 4 equilibria, Theorem 6 RFDE limit |
-| Theorem 4 (16-stratum census) | Theorem 1, Theorem 3(1) | Proposition 1, Theorem 5 ($\mathcal{S}_{+0++}$), Theorem 6 |
+| Theorem 4 (16-stratum census) | Theorem 1, Corollaries 1–2, Theorem 3(1) | Proposition 1, Theorem 5 ($\mathcal{S}_{+0++}$), Theorem 6 |
 | Proposition 1 (Frozen-$T$ $\mathcal{M}_I$) | Theorem 4, $K_R\ge 13{,}000$ | Proposition 2, Numerical Result 2 ($\tau_{\mathrm{fib}}$) |
 | Proposition 2 and Theorem 5 (Fold) | Proposition 1, Schur split | Numerical Result 1 (Table 4), Theorem 8 |
 | Theorem 6 (Hopf and universal $l_1<0$) | Theorem 3(3), Theorem 4 ($E_{\mathrm{cure}}^*$) | Theorem 7, Numerical Result 4 (Tables 5, 8, Fig. 5) |

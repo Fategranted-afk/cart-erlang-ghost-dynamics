@@ -1991,6 +1991,23 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         dW_C = sum(weights[j] * dz[3 + j] for j in range(k)) + dz[3 + k]
         self.assertLess(dW_C, -1.0e6)
 
+        # Exact staircase telescoping r_tau*(w_{j+1}-w_j) = -1/tau & r_tau*(1-w_k) = -1/tau for k in {1,2,4,8}
+        tau_t = 3.0
+        for k_s in (1, 2, 4, 8):
+            r_s = k_s / tau_t
+            w_s = [2.0 - (j / float(k_s)) for j in range(k_s)]  # w_j = 2 - (j_1based - 1)/k
+            for j in range(k_s - 1):
+                self.assertAlmostEqual(r_s * (w_s[j + 1] - w_s[j]), -1.0 / tau_t, places=12)
+            self.assertAlmostEqual(r_s * (1.0 - w_s[-1]), -1.0 / tau_t, places=12)
+            # Check strict dW_C < 0 under arbitrary irrational carrying capacities (K, K_R)
+            p_irr = dict(self.p, K=1000.0 * math.pi, K_R=5000.0 * math.sqrt(2.0))
+            z_irr = [p_irr["K"] * 1.1, 20000.0, p_irr["K_R"] * 1.05] + [180000.0] * k_s + [200000.0]
+            dz_irr = rhs_erlang(0.0, z_irr, p_irr, tau=tau_t, k=k_s)
+            dW_irr = sum(w_s[j] * dz_irr[3 + j] for j in range(k_s)) + dz_irr[3 + k_s]
+            self.assertLess(dW_irr, -1.0e6)
+            self.assertLess(dz_irr[0], 0.0)
+            self.assertLess(dz_irr[2], 0.0)
+
     def test_03_littles_law_and_tikhonov_singular_limit(self):
         """Theorem 3(1)-(2): Exact Little's Law inventory identity and O(tau) singular limit."""
         R_s, C_s = solve_RC_given_T(0.0, 25000.0, self.p)

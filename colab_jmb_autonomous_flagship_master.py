@@ -3067,6 +3067,93 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         T_cx = 0.5 * (lo_c + hi_c)
         R_cx, C_cx = solve_RC_given_T(T_cx, 13000.0, p13_c)
         self.assertAlmostEqual(T_cx, 2827.71, delta=0.5)
+        # Verify Theorem 8 exact rank-1 transfer-kernel characteristic equation and Corollary 3 eps-thresholds
+        import cmath
+        h_f = 1.0e-6
+        st0 = [T_cx, 0.0, R_cx, C_cx]
+        idxs3 = [0, 2, 3]
+        J_trc = [[0.0] * 3 for _ in range(3)]
+        for ci, ic in enumerate(idxs3):
+            sp, sm = list(st0), list(st0)
+            sp[ic] += h_f
+            sm[ic] -= h_f
+            fp = rhs_4d(0.0, sp, p13_c)
+            fm = rhs_4d(0.0, sm, p13_c)
+            for ri, ir in enumerate(idxs3):
+                J_trc[ri][ci] = (fp[ir] - fm[ir]) / (2.0 * h_f)
+
+        tr3 = J_trc[0][0] + J_trc[1][1] + J_trc[2][2]
+        m23 = ((J_trc[0][0] * J_trc[1][1] - J_trc[0][1] * J_trc[1][0])
+               + (J_trc[0][0] * J_trc[2][2] - J_trc[0][2] * J_trc[2][0])
+               + (J_trc[1][1] * J_trc[2][2] - J_trc[1][2] * J_trc[2][1]))
+        def _det3(M):
+            return (M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1])
+                    - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0])
+                    + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]))
+        det3_v = _det3(J_trc)
+        self.assertLess(tr3, 0.0)
+        self.assertLess(det3_v, 0.0)
+        self.assertGreater(-tr3 * m23 + det3_v, 0.0)
+
+        Jdel = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, p13_c["rho"] * C_cx, p13_c["rho"] * R_cx]]
+        J0 = [[J_trc[r][c] - Jdel[r][c] for c in range(3)] for r in range(3)]
+        jTT, jTR, jTC = J0[0]
+        jRT, jRR, _ = J0[1]
+
+        def _P_cx(lam):
+            return _det3([
+                [lam - J0[0][0], -J0[0][1], -J0[0][2]],
+                [-J0[1][0], lam - J0[1][1], -J0[1][2]],
+                [-J0[2][0], -J0[2][1], lam - J0[2][2]],
+            ])
+
+        def _Q_cx(lam):
+            return (-p13_c["rho"] * R_cx * ((lam - jTT) * (lam - jRR - p13_c["rho"] * C_cx) - jTR * jRT)
+                    - p13_c["rho"] * C_cx * jRT * jTC)
+
+        lam_probe = 0.12 + 0.34j
+        det_probe = _det3([[lam_probe - J_trc[r][c] if r == c else -J_trc[r][c] for c in range(3)] for r in range(3)])
+        self.assertLess(abs(_P_cx(lam_probe) + _Q_cx(lam_probe) - det_probe), 1.0e-8)
+
+        def _M_Th_cx(w):
+            z_q = -_Q_cx(1j * w) / _P_cx(1j * w)
+            th = cmath.phase(z_q)
+            if th < 0.0:
+                th += 2.0 * math.pi
+            return abs(z_q), th
+
+        self.assertGreater(_M_Th_cx(0.0)[0], 1.0)
+        lo_w, hi_w = 0.05, 0.35
+        for _ in range(50):
+            mw = 0.5 * (lo_w + hi_w)
+            if (_M_Th_cx(lo_w)[0] - 1.0) * (_M_Th_cx(mw)[0] - 1.0) <= 0.0:
+                hi_w = mw
+            else:
+                lo_w = mw
+        w_inf = 0.5 * (lo_w + hi_w)
+        tau_cx_inf = _M_Th_cx(w_inf)[1] / w_inf
+        self.assertAlmostEqual(tau_cx_inf, 2.6110, delta=1.0e-3)
+
+        expected_tau_cx = {1: 7.2053, 2: 3.4132, 3: 3.0553, 4: 2.9182, 8: 2.7485}
+        prev_tau_cx = 1.0e9
+        for k_cx, exp_tv in expected_tau_cx.items():
+            a_w, b_w = 0.05, w_inf - 1.0e-6
+            def _gap_cx(wv):
+                mv, thv = _M_Th_cx(wv)
+                return k_cx * math.atan(math.sqrt(max(0.0, mv ** (2.0 / k_cx) - 1.0))) - thv
+            for _ in range(50):
+                mw = 0.5 * (a_w + b_w)
+                if _gap_cx(a_w) * _gap_cx(mw) <= 0.0:
+                    b_w = mw
+                else:
+                    a_w = mw
+            wk_cx = 0.5 * (a_w + b_w)
+            tauk_cx = (k_cx / wk_cx) * math.tan(_M_Th_cx(wk_cx)[1] / k_cx)
+            self.assertAlmostEqual(tauk_cx, exp_tv, delta=1.0e-3)
+            self.assertLess(tauk_cx, prev_tau_cx)
+            prev_tau_cx = tauk_cx
+        self.assertGreater(prev_tau_cx, tau_cx_inf)
+
         self.assertLess(max(abs(v) for v in rhs_4d(0.0, [T_cx, 0.0, R_cx, C_cx], p13_c)), 1.0e-10)
         def _coex_amp_growth(tv):
             r_t = 2.0 / tv
@@ -3084,6 +3171,34 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
             return d_late / max(1e-12, d_init)
         self.assertLess(_coex_amp_growth(3.2), 0.50)
         self.assertGreater(_coex_amp_growth(3.7), 2.0)
+
+        sig0 = math.sqrt(p["alpha_r"] * p["d_r"] / (p["mu_r"] - p["d_r"]))
+        sig1 = math.sqrt(p["alpha_r"] * (p["d_r"] + p["mu_t"]) / (p["mu_r"] - p["d_r"] - p["mu_t"]))
+        R_eps0 = ((sig0 / (p["delta_C"] - sig0)) * p["eps"]) ** (1.0 / p["l"])
+        R_eps1 = ((sig1 / (p["delta_C"] - sig1)) * p["eps"]) ** (1.0 / p["l"])
+        r_race = (sig1 / (p["delta_C"] - sig1)) ** (1.0 / p["l"])
+
+        def _sim4(x0, T_end=800.0, dt_s=0.25):
+            st = list(x0)
+            for _ in range(int(T_end / dt_s)):
+                st = rk4_step(lambda _t, _y: rhs_4d(_t, _y, p), st, dt_s)
+            return st
+
+        xf_zero = _sim4([0.0, 0.0, 0.99 * R_eps0, 1.0e-6], T_end=1200.0)
+        self.assertLess(xf_zero[2], 1.0e-15)
+        self.assertLess(xf_zero[3], 1.0e-15)
+        xf_cure0 = _sim4([0.0, 0.0, 1.01 * R_eps0, 1.0e-6], T_end=1200.0)
+        self.assertGreater(xf_cure0[2], 250.0)
+        self.assertGreater(xf_cure0[3], 450.0)
+
+        T_probe = 1.0e-6
+        R_race_probe = (r_race ** p["l"] * T_probe ** p["l"] + R_eps1 ** p["l"]) ** (1.0 / p["l"])
+        xf_esc = _sim4([T_probe, 0.0, 0.5 * R_eps0, 1.0e-6], T_end=800.0)
+        self.assertGreater(xf_esc[0], 5800.0)
+        self.assertLess(xf_esc[3], 1.0e-10)
+        xf_cure1 = _sim4([T_probe, 0.0, 2.0 * R_race_probe, 1.0e-6], T_end=800.0)
+        self.assertLess(xf_cure1[0], 1.0e-10)
+        self.assertGreater(xf_cure1[3], 450.0)
 
     def test_21_literature_oncology_model_benchmarks(self):
         """Comp Prop 5 & Table 11: Head-to-head validation against Kuznetsov 1994, de Pillis 2005/2006, Owens-Bozic 2021, and Barros 2021 CARTmath."""

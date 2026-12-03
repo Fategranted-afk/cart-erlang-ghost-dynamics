@@ -739,7 +739,7 @@ where $a_T(t) := \mu_t(1 - R_\Gamma(t)/K) - \PhiCAR(0, C_\Gamma(t))$ and $a_I(t)
 
 Structurally and biologically, Theorem~\ref{thm:floquet} clarifies three properties of oscillating remission states:
 \begin{itemize}
-\item \emph{Exact scalar decoupling via block lower-triangular monodromy:} Because $\Gamma_\tau$ lies on $\{T=I=0\}$ and Theorem~\ref{thm:wellposed}(1) ($\ell > 1$, $\eps > 0$) zeroes every cross-partial in the $(T,I)$ variational rows, $\delta T$ and $\delta I$ satisfy independent $1$D linear equations whose cycle averages yield \eqref{eq:floquet} unconditionally for \emph{any} positive periodic orbit in $\mzz$---without invoking Hopf hypotheses in the proof (local orbit existence near $\tauH^-(k)$ follows from Theorem~\ref{thm:hopf}, whereas large-delay cycles are audited numerically). Unlike general periodic systems where rotating eigenvectors prevent computing Floquet exponents by averaging frozen-time Jacobian eigenvalues, the $1\times 1$ diagonal $(T,I)$ rows admit exact scalar averages, whereas the coupled in-plane block $J_{\mzz}(t)$ relies on Kuznetsov's normal form ($l_1(k)<0$) near $\tauH^-(k)$ and direct numerical convergence at larger delay.
+\item \emph{Exact scalar decoupling via block lower-triangular monodromy:} Because $\Gamma_\tau$ lies on $\{T=I=0\}$ and Theorem~\ref{thm:wellposed}(1) ($\ell > 1$, $\eps > 0$) zeroes every cross-partial in the $(T,I)$ variational rows, $\delta T$ and $\delta I$ satisfy independent $1$D linear equations whose cycle averages yield \eqref{eq:floquet} unconditionally for \emph{any} positive periodic orbit in $\mzz$---without invoking Hopf hypotheses in the proof (local orbit existence near $\tauH^-(k)$ follows from Theorem~\ref{thm:hopf}, whereas large-delay cycles are audited numerically). Unlike general periodic systems where rotating eigenvectors prevent computing Floquet exponents by averaging frozen-time Jacobian eigenvalues, the $1\times 1$ diagonal $(T,I)$ rows admit exact scalar averages, whereas the coupled in-plane block $J_{\mzz}(t)$ relies on Kuznetsov's normal form ($l_1(k)<0$) near $\tauH^-(k)$ and direct numerical convergence at larger delay. Reporting the per-day Floquet exponent $\Lambda_j = P_\Gamma^{-1}\ln\mu_j$ (in $\perday$) rather than the per-cycle multiplier $\mu_j$ alone removes dependence on the cycle period $P_\Gamma$, puts cycle stability in direct additive rate balance with biological rates, and converges continuously to the equilibrium eigenvalues of $\Ecure$ as $\tau \downarrow \tauH^-(k)$.
 \item \emph{Relapse resistance through CAR T troughs and opposing $\bar{R}$ shifts:} Whenever $\delta_C > \mu_t$ and the cycle trough $C_{\min,\Gamma}$ remains well above $\eps^{1/\ell}$, cytolysis stays saturated near $\delta_C$ even at minimum effector density. Simultaneously, the exact $\dot{R}/R$ cycle-average identity shows that larger oscillations elevate $\bar{R}$, pulling $\Lambda_T$ \emph{more} negative via niche crowding $-\mu_t\bar{R}/K$ while nudging $\Lambda_I$ gently upward via $(\beta+\mu_r/\KR)\bar{R}$.
 \item \emph{Infinitesimal versus macroscopic endogenous perturbations:} As in Theorem~\ref{thm:equilibria}, $\Lambda_I = \beta\bar{R} - \rho\bar{C} - d_i$ is exact as $\delta I \to 0^+$ (where $\PhiIT(0,0) = 0$); for finite macroscopic seeds $\delta I \gg \eps^{1/\ell}$, endogenous self-renewal adds at most $+\mu_i$, so endogenous resurgence remains blocked whenever $\Lambda_I(\Gamma_\tau) + \mu_i < 0$.
 \end{itemize}
@@ -749,12 +749,81 @@ Evaluated at the nominal parameter set of Table~\ref{tab:params} along every com
 Beyond the fold ($\KR < \KRfold$), delaying CAR T arrival similarly destabilizes the post-fold coexistence sink $\Ecoex$, transforming persistent tumour burden into large oscillations capable of crossing the post-fold separatrix $\Esad$:
 
 \begin{theorem}[Delayed coexistence instability beyond the fold]\label{thm:coex}
-For $\KR < \KRfold$ ($d_a=0$), the coexistence equilibrium $\Ecoex = (T_{\mathrm{coex}}, 0, R_{\mathrm{coex}}, C_{\mathrm{coex}})$ in $\mathcal{S}_{+0++}$ is locally asymptotically stable at $\tau=0$, yet undergoes a Hopf instability at finite critical delay $\taucoex(k; \KR) > 0$. At $\KR = 13{,}000$ cells, direct spectral evaluation yields $\taucoex(1) = 7.2053$ d, $\taucoex(2) = 3.4132$ d, $\taucoex(3) = 3.0553$ d, $\taucoex(4) = 2.9182$ d, and $\taucoex(8) = 2.7485$ d.
+Fix $d_a = 0$, arbitrary finite capacities $K, \KR \in \R_{>0}$ with $\KR < \KRfold$ (Theorem~\ref{thm:fold}(3)), and let $\Ecoex = (T_c, 0, R_c, C_c) \in \mathcal{S}_{+0++}$ be the post-fold coexistence equilibrium on $\mi = \{I = 0\}$, assumed locally asymptotically stable at $\tau = 0$ via the $3\times 3$ Routh--Hurwitz conditions $\operatorname{tr} J_{TRC} < 0$, $\det J_{TRC} = T_c g_T(T_c)\det J_{RC} < 0$, and $-\operatorname{tr}(J_{TRC})\,M_2(J_{TRC}) + \det J_{TRC} > 0$ (guaranteed near $\KRfold$ by Proposition~\ref{prop:fold}(1) and Theorem~\ref{thm:fold}(3), with transverse $I$-attraction under Proposition~\ref{prop:fastslow}(3)). Split $J_{TRC}(\Ecoex) = J_0^{\mathrm{coex}} + J_{\mathrm{del}}^{\mathrm{coex}}$ into instantaneous interactions and the rank-$1$ delayed recruitment row:
+\[
+J_0^{\mathrm{coex}} =
+\begin{pmatrix}
+j_{TT} & j_{TR} & j_{TC} \\
+j_{RT} & j_{RR} & -\rho R_c \\
+j_{CT} & 0 & j_{CC}
+\end{pmatrix},
+\qquad
+J_{\mathrm{del}}^{\mathrm{coex}} =
+\begin{pmatrix}
+0 & 0 & 0 \\
+0 & 0 & 0 \\
+0 & \rho C_c & \rho R_c
+\end{pmatrix}.
+\]
+Then:
+\begin{enumerate}
+\item \emph{Exact rank-$1$ transfer-kernel characteristic equation ($k \in \N \cup \{\infty\}$).} Eliminating the linear transit chain $A_1,\dots,A_k$ collapses the $(3+k)\times(3+k)$ characteristic equation on $\mi$ identically to
+\begin{equation}\label{eq:char_coex}
+\Delta_k^{\mathrm{coex}}(\lambda;\tau) := P_{\mathrm{coex}}(\lambda) + Q_{\mathrm{coex}}(\lambda)\,\mathcal{E}_k(\lambda;\tau) = 0,
+\end{equation}
+where $P_{\mathrm{coex}}(\lambda) := \det(\lambda I_3 - J_0^{\mathrm{coex}})$ is monic cubic ($\deg P_{\mathrm{coex}} = 3$) and $Q_{\mathrm{coex}}(\lambda) := -\rho R_c\bigl[(\lambda - j_{TT})(\lambda - j_{RR} - \rho C_c) - j_{TR} j_{RT}\bigr] - \rho C_c j_{RT} j_{TC}$ is quadratic ($\deg Q_{\mathrm{coex}} = 2$).
+\item \emph{Existence of finite RFDE crossing ($k=\infty$) and monotone $k \ge 1$ hierarchy.} Define $M_{\mathrm{coex}}(\omega) := |Q_{\mathrm{coex}}(\ii\omega)|/|P_{\mathrm{coex}}(\ii\omega)|$ and $\Theta_{\mathrm{coex}}(\omega) := \arg\bigl(-Q_{\mathrm{coex}}(\ii\omega)/P_{\mathrm{coex}}(\ii\omega)\bigr)$. Whenever $|Q_{\mathrm{coex}}(0)| > |P_{\mathrm{coex}}(0)|$ (i.e.\ $M_{\mathrm{coex}}(0) > 1$), the gain equation $M_{\mathrm{coex}}(\omega) = 1$ admits at least one positive root $\omega_{\mathrm{coex}}^*(\infty) > 0$, yielding a finite discrete-delay imaginary crossing $\taucoex^*(\infty;\KR) := \Theta_{\mathrm{coex}}(\omega_{\mathrm{coex}}^*(\infty))/\omega_{\mathrm{coex}}^*(\infty) > 0$ (a transverse Hopf bifurcation whenever $\frac{\dd\RePart\lambda}{\dd\tau}\big|_{\taucoex^*(\infty)} \ne 0$). For finite $k \in \N$, imaginary crossings satisfy the polar De Moivre equation
+\[
+\begin{aligned}
+\Phi_k^{\mathrm{coex}}(\omega) &:= k\arctan\sqrt{M_{\mathrm{coex}}(\omega)^{2/k} - 1} = \Theta_{\mathrm{coex}}(\omega), \\
+\taucoex(k;\KR) &= \frac{k}{\omega_k^{\mathrm{coex}}}\tan\!\left(\frac{\Theta_{\mathrm{coex}}(\omega_k^{\mathrm{coex}})}{k}\right).
+\end{aligned}
+\]
+Whenever $\Theta_{\mathrm{coex}}(\omega) < \pi/2$ and $\Theta'_{\mathrm{coex}}(\omega) < 0$ across the crossing band with $\Phi_k^{\mathrm{coex}}$ crossing $\Theta_{\mathrm{coex}}$ downward at its rightmost root $\omega_k^{\mathrm{coex}}$, coexistence destabilizes even for a single exponential stage ($k = 1$) and satisfies the monotone variance-stabilization hierarchy
+\[
+\taucoex(1;\KR) > \taucoex(2;\KR) > \taucoex(3;\KR) > \cdots > \taucoex^*(\infty;\KR).
+\]
+\end{enumerate}
 \end{theorem}
 
 \begin{proof}
-Linearizing the full $(3+k)$-dimensional system on $\mi$ around $\Ecoex$ with $(R,A_1,\dots,A_k,C)$ coupled to $T$ via $J_{TRC}(\Ecoex)$ gives a $(3+k)\times(3+k)$ matrix polynomial analytic in $\tau \ge 0$, which is Hurwitz at $\tau = 0$ (since $g'(T_{\mathrm{coex}}) < 0$ and $\det J_{RC} > 0$). Increasing $\tau$ shifts the phase lag in the $R$--$C$ recruitment loop ($\rho R_{\mathrm{coex}}$ and $\rho C_{\mathrm{coex}}$), causing a conjugate pair to cross the imaginary axis transversely at $\tau = \taucoex(k;\KR)$ as verified numerically in Section~\ref{sec:beyondfold}.
+Because $A_1,\dots,A_k$ are linear with input $\rho R C$ and output $(k/\tau)A_k$ into $\dot{C}$, solving $(\lambda + k/\tau)A_1 = \rho(C_c\delta R + R_c\delta C)$ recursively gives $(k/\tau)A_k = \mathcal{E}_k(\lambda;\tau)\rho(C_c\delta R + R_c\delta C)$, reducing $\det(\lambda I_{3+k} - J_{3+k}(\tau)) = 0$ identically to $\det(\lambda I_3 - J_0^{\mathrm{coex}} - \mathcal{E}_k J_{\mathrm{del}}^{\mathrm{coex}}) = 0$. Since $J_{\mathrm{del}}^{\mathrm{coex}}$ has rank~$1$ (supported solely on row~$3$), cofactor expansion along row~$3$ is linear in $\mathcal{E}_k(\lambda;\tau)$ and yields \eqref{eq:char_coex} directly. For part~2, $\deg P_{\mathrm{coex}} = 3 > 2 = \deg Q_{\mathrm{coex}}$ implies $M_{\mathrm{coex}}(\omega) \sim \rho R_c/\omega \to 0$ as $\omega \to \infty$; hence $M_{\mathrm{coex}}(0) > 1$ guarantees a positive root $\omega_{\mathrm{coex}}^*(\infty) > 0$ of $M_{\mathrm{coex}}(\omega) = 1$ by the Intermediate Value Theorem, giving $\taucoex^*(\infty;\KR) > 0$. Setting $\lambda = \ii\omega$ in \eqref{eq:char_coex} yields $(1+\ii\omega\tau/k)^k = -Q_{\mathrm{coex}}(\ii\omega)/P_{\mathrm{coex}}(\ii\omega) = M_{\mathrm{coex}}(\omega)\ee^{\ii\Theta_{\mathrm{coex}}(\omega)}$, whose polar decomposition reproduces $\Phi_k^{\mathrm{coex}}(\omega) = \Theta_{\mathrm{coex}}(\omega)$. Because $\Phi_k^{\mathrm{coex}}(\omega) < \Phi_{k+1}^{\mathrm{coex}}(\omega) \to +\infty$ by the identical $h'(u) = -2\arctan u < 0$ lemma proved in Theorem~\ref{thm:hopf}(3), downward crossings with $\Theta'_{\mathrm{coex}} < 0$ shift rightward ($\omega_k^{\mathrm{coex}} < \omega_{k+1}^{\mathrm{coex}} < \omega_{\mathrm{coex}}^*(\infty)$), and strict monotonicity of $y \mapsto (\tan y)/y$ on $(0,\pi/2)$ yields $\taucoex(k;\KR) > \taucoex(k+1;\KR) > \taucoex^*(\infty;\KR)$ for all $k \ge 1$.
 \end{proof}
+
+Structurally and biologically, Theorem~\ref{thm:coex} reveals three features of delayed dynamics beyond the fold:
+\begin{itemize}
+\item \emph{Rank-$1$ collapse to a $3$D characteristic equation:} Even with an arbitrarily long Erlang-$k$ mitotic pipeline, delayed recruitment enters only the mature CAR T production row, collapsing the full $(3+k)$D coexistence stability problem identically to the cubic--quadratic transfer equation \eqref{eq:char_coex}.
+\item \emph{Why tumour coupling breaks $k=1$ stability:} Unlike tumour-free remission $\Ecure$ (Theorem~\ref{thm:hopf}(1)), where the $2$D base loop prevents a single exponential stage ($k=1$, phase cap $\pi/2$) from crossing $\ii\R$, coupling the third variable $T > 0$ raises $P_{\mathrm{coex}}$ to degree~$3$ and pulls the required delay angle $\Theta_{\mathrm{coex}}(\omega)$ strictly below $\pi/2$, allowing even $k=1$ to destabilize $\Ecoex$.
+\item \emph{Hopf-driven rescue out of persistent coexistence:} Once $\tau > \taucoex(k;\KR)$, the persistent partial-response trap $\Ecoex$ loses stability into growing $(T,R,C)$ oscillations that can swing across the post-fold separatrix $\Esad$ into complete tumour clearance (Section~\ref{sec:beyondfold}).
+\end{itemize}
+
+Evaluated at the nominal parameter set of Table~\ref{tab:params} with $\KR = 13{,}000\ \cells < \KRfold$ ($d_a = 0$), $\Ecoex = (2{,}827.71,\ 0,\ 431.21,\ 481.98)$ cells satisfies the $3\times 3$ Routh--Hurwitz conditions at $\tau = 0$ ($\operatorname{tr} J_{TRC} = -0.1617\ \perday$, $M_2 = 0.0718\ \mathrm{d}^{-2}$, $\det J_{TRC} = -7.36\times 10^{-4}\ \mathrm{d}^{-3}$, $-\operatorname{tr}(J_{TRC})M_2 + \det J_{TRC} = +0.01087\ \mathrm{d}^{-3} > 0$) and $M_{\mathrm{coex}}(0) = 2.0570 > 1$. Equation~\eqref{eq:char_coex} yields $\taucoex(1) = 7.2053$ d ($\Theta_{\mathrm{coex}} = 0.7719\ \mathrm{rad} < \pi/2$, $\dd\RePart\lambda/\dd\tau = +9.21\times 10^{-4}\ \mathrm{d}^{-2}$), $\taucoex(2) = 3.4132$ d ($+6.52\times 10^{-3}\ \mathrm{d}^{-2}$), $\taucoex(3) = 3.0553$ d, $\taucoex(4) = 2.9182$ d, $\taucoex(8) = 2.7485$ d, and the discrete-delay limit $\taucoex^*(\infty) = 2.6110$ d ($\omega_{\mathrm{coex}}^*(\infty) = 0.1936\ \mathrm{rad}\,\perday$, $\Theta_{\mathrm{coex}} = 0.5056\ \mathrm{rad}$, $\dd\RePart\lambda/\dd\tau = +0.0130\ \mathrm{d}^{-2}$).
+
+Finally, combining the regularized $C^{1,\ell-1}$ boundary structure (Theorem~\ref{thm:wellposed}(1) and Corollary~\ref{cor:origin}), global dissipativity (Theorem~\ref{thm:attractor}), and the equilibrium geometry of Theorems~\ref{thm:equilibria}--\ref{thm:fold} yields an exact symbolic $\eps$-threshold governing which initial states near $\Ezero$ collapse to the origin versus shoot into the competing escape and remission (or post-fold coexistence) basins:
+
+\begin{corollary}[Exact $\eps$-floor collapse and origin-neighbourhood basin splitting]\label{cor:origin_eps}
+Fix arbitrary finite capacities $K, \KR \in \R_{>0}$, $\ell > 1$, $\eps > 0$, $k \in \N$, $\tau \ge 0$, $d_a \ge 0$, and positive rates satisfying $\mu_r > d_r$ and $\delta_R > \sigma_0 := \sqrt{\alpha_r d_r/(\mu_r - d_r)}$. Define the exact $\eps$-floor stromal threshold and critical ratio
+\[
+R_{\eps,0} := \left(\frac{\sigma_0}{\delta_R - \sigma_0}\,\eps\right)^{1/\ell}, \qquad
+r_{\mathrm{crit}} := \left(\frac{\sigma_0}{\delta_R - \sigma_0}\right)^{1/\ell}.
+\]
+On the endogenous-free face $\mi = \{I = 0\}$:
+\begin{enumerate}
+\item \emph{Exact $\eps$-threshold for collapse to $\Ezero$.} No trajectory with $T(0) > 0$ can remain inside any box $[0,\eta]^{4+k}$ satisfying $3\eta/K + (\delta_I+\delta_C)\eta^{\ell}/(\mu_t\eps) < 1$ (where $\dot{T}/T > 0$ strictly, forcing exit on timescale $\sim \mu_t^{-1}\ln(\eta/T(0))$). Conversely, on the tumour-free face $\{T = 0, I = 0\}$, every initial state with $0 \le R(0) \le R_{\eps,0}$ and arbitrary $\mathbf{A}(0) \ge \mathbf{0}$, $C(0) \ge 0$ collapses strictly to the origin $\Ezero = \mathbf{0}$.
+\item \emph{Rigorous global escape-basin inclusion.} Every initial state with $T(0) > 0$, $I(0) = 0$, $0 \le R(0) \le R_{\eps,0}$, and arbitrary $\mathbf{A}(0) \ge \mathbf{0}$, $C(0) \ge 0$ satisfies $R(t) \to 0$, $\mathbf{A}(t) \to \mathbf{0}$, $C(t) \to 0$, and $T(t) \to K$, and therefore lies strictly inside the tumour-escape basin $\mathcal{B}(\Eesc)$.
+\item \emph{Conical race separatrix out of $\Ezero$.} When $\mu_r > d_r + \mu_t$ and $\delta_R > \sigma_1 := \sqrt{\alpha_r(d_r+\mu_t)/(\mu_r - d_r - \mu_t)}$, define $R_{\eps,1} := \bigl(\frac{\sigma_1}{\delta_R-\sigma_1}\eps\bigr)^{1/\ell}$, $r_{\mathrm{race}} := \bigl(\frac{\sigma_1}{\delta_R-\sigma_1}\bigr)^{1/\ell}$, and the conical curve
+\[
+R_{\mathrm{race}}(T) := \Bigl(r_{\mathrm{race}}^{\ell}\,T^{\ell} + R_{\eps,1}^{\ell}\Bigr)^{1/\ell}.
+\]
+In the instantaneous system ($\tau = 0$, $I = 0$) near $\Ezero$ ($T, R \ll K$ and small $C > 0$), the stromal-to-tumour ratio drift $\frac{\dd}{\dd t}\ln(R/T) = \mu_r s_R(T,R) - d_r - \mu_t + O(T/K + R/K + R/\KR + C)$ vanishes along $R = R_{\mathrm{race}}(T)$: trajectories with $R(0) < R_{\mathrm{race}}(T(0))$ lose stromal support into $\mathcal{B}(\Eesc)$, whereas trajectories with $R(0) > R_{\mathrm{race}}(T(0))$ and $C(0) > 0$ expand $R/T$ to recruit CAR T cells into $\mathcal{B}(\Ecure)$ (or into $\mathcal{B}(\Ecure)\cup\mathcal{B}(\Ecoex)$, partitioned by $\mathcal{W}^s(\Esad)$, when $\KR < \KRfold$). When $I(0) > 0$, the same $\eps$-collapse holds whenever $\mu_i \le d_i$ and $R(0) < (d_i-\mu_i)/\beta$, or $\mu_i > d_i$ with $I(0) \le I_{\eps,0} := \bigl(\frac{\sigma_I}{\delta_I-\sigma_I}\eps\bigr)^{1/\ell}$ ($\sigma_I := \sqrt{\alpha_i d_i/(\mu_i - d_i)} < \delta_I$) and $\beta R(0)$ sufficiently small.
+\end{enumerate}
+\end{corollary}
+
+\begin{proof}
+In $[0,\eta]^{4+k}$ with $3\eta/K + (\delta_I+\delta_C)\eta^{\ell}/(\mu_t\eps) < 1$, $\PhiI(T,I) \le \delta_I\eta^{\ell}/\eps$ and $\PhiCAR(T,C) \le \delta_C\eta^{\ell}/\eps$, so \eqref{eq:dT} gives $\dot{T}/T \ge \mu_t(1 - 3\eta/K) - (\delta_I+\delta_C)\eta^{\ell}/\eps > 0$ for $T > 0$, ruling out permanent residence near $\Ezero$. Next, for any $T \ge 0$ and $0 < R \le R_{\eps,0}$, monotonicity of $\PhiRT$ gives $\PhiRT(T,R) \le \PhiRT(0,R) \le \sigma_0^2$, so $\mu_r s_R(T,R) - d_r \le 0$. Because $-(\mu_r/\KR)R^2 - \rho R C < 0$ on $\{R > 0\}$ for every finite $\KR$, $\dot{R} < 0$ strictly for all $t \ge 0$, forcing $R(t) \downarrow 0$ monotonically. Once $R(t) < d_c/(4\rho)$, the weighted cascade functional $W_C = \sum_{j=1}^k w_j A_j + C$ of Theorem~\ref{thm:attractor} satisfies $\dot{W}_C \le -\gamma W_C$ ($\gamma := \min\{1/(2\tau) + d_a,\, d_c/2\} > 0$ for $\tau > 0$, and $\dot{C} \le -(d_c/2)C$ for $\tau = 0$), proving $\mathbf{A}(t) \to \mathbf{0}$ and $C(t) \to 0$ exponentially. If $T(0) = 0$, then $T(t) \equiv 0$ and the orbit converges to $\Ezero$ (part~1). If $T(0) > 0$, positive-cone invariance (Theorem~\ref{thm:wellposed}(2)) keeps $T(t) > 0$ for all finite $t$, so as $R, C \to 0$ with $I \equiv 0$, \eqref{eq:dT} becomes asymptotically autonomous to $\dot{T} = \mu_t T(1 - T/K)$ on $(0,\infty)$, yielding $T(t) \to K$ (part~2). Part~3 follows directly by evaluating $\dot{R}/R - \dot{T}/T = 0$ from \eqref{eq:dT} and \eqref{eq:dR} for $T, R \ll K$ and small $C$, with the $I$-axis remark following identically from \eqref{eq:dI}.
+\end{proof}
+
+Evaluated at the nominal parameters of Table~\ref{tab:params}, $R_{\eps,0} = 1.458\times 10^{-12}$ cells ($r_{\mathrm{crit}} = 0.002876$, matching $E_{TR}$ at $R_{TR}/T_{TR} = 17.00/5{,}883.00 = 0.002889$) and $R_{\eps,1} = 4.395\times 10^{-12}$ cells ($r_{\mathrm{race}} = 0.008671$, matching direct $\tau = 0$ bisection at $T_0 = 10$, $C_0 = 0.01$ where $R_0^*/T_0 = 0.008633$), while on $\{T = 0, I = 0\}$ ($C_0 = 10^{-6}$), $R_0 = 0.99\,R_{\eps,0}$ collapses to $\Ezero$ whereas $R_0 = 1.01\,R_{\eps,0}$ shoots to $\Ecure$.
 
 \section{Numerical methods, simulations and global sensitivity}\label{sec:numerics}
 

@@ -2193,6 +2193,35 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         for i in range(len(taus) - 1):
             self.assertGreater(taus[i], taus[i + 1])
 
+        # Polar-coordinate / De Moivre identity (1 + i*w*tau/k)^k = -Q(iw)/P(iw) & monotone frequencies
+        inv = atlas["invariants"]
+        p1, p0, q1, q0 = inv["B0"], inv["B1"], inv["C1"], inv["A1"]
+        ws = [atlas["Erlang"][k][0][1] for k in [2, 3, 4, 8, 16]] + [atlas["RFDE"]["w"]]
+        for i in range(len(ws) - 1):
+            self.assertLess(ws[i], ws[i + 1])
+        for k_val in (2, 3, 4, 8, 16):
+            tau_k, w_k = atlas["Erlang"][k_val][0]
+            lam = complex(0.0, w_k)
+            P_iw = lam * lam + p1 * lam + p0
+            Q_iw = -q1 * lam - q0
+            M_k = abs(Q_iw) / abs(P_iw)
+            self.assertGreater(M_k, 1.0)
+            err_polar = abs((1.0 + lam * (tau_k / k_val)) ** k_val - (-Q_iw / P_iw))
+            self.assertLess(err_polar, 1.0e-8)
+
+        # k=2 Beretta-Kuang bubble endpoint condition Phi_2(0+) < pi = Theta(0+) & upper crossing
+        Phi2_zero = 2.0 * math.atan(math.sqrt(abs(q0) / p0 - 1.0))
+        self.assertLess(Phi2_zero, math.pi)
+        tau_2p, w_2p = atlas["Erlang"][2][1]
+        lam_2p = complex(0.0, w_2p)
+        P_2p = lam_2p * lam_2p + p1 * lam_2p + p0
+        Q_2p = -q1 * lam_2p - q0
+        rhs_2p = -Q_2p / P_2p
+        theta_2p = math.atan2(rhs_2p.imag, rhs_2p.real) % (2.0 * math.pi)
+        phi2_2p = 2.0 * math.atan(math.sqrt(abs(rhs_2p) - 1.0))
+        self.assertAlmostEqual(phi2_2p, theta_2p, places=7)
+        self.assertLess(abs((1.0 + lam_2p * (tau_2p / 2.0)) ** 2 - rhs_2p), 1.0e-6)
+
     def test_07_kuznetsov_first_lyapunov_coefficient_supercriticality(self):
         """Theorem 6(5) & Table 5 (A3): Universal l_1(k) < 0 across k in [2..inf] via 2D transfer kernel."""
         expected_l1 = {

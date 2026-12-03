@@ -695,18 +695,48 @@ $\infty$ (RFDE) & $3.8053$ & $0.16311$ & $38.52$ & $+0.008297$ & $-1.4459\times 
 
 \subsection{Transverse Floquet stability and beyond-fold coexistence instability}\label{sec:floquet}
 
-\begin{theorem}[Transverse Floquet stability of post-Hopf remission cycles]\label{thm:floquet}
-Let $\Gamma_\tau = (0,0,R_\Gamma(t), \mathbf{A}_\Gamma(t), C_\Gamma(t))^{\top} \subset \mzz$ be any $P_\Gamma$-periodic solution spawned along the supercritical Hopf branch $\tau > \tauH^-(k)$, with cycle-averaged stromal and effector levels $\bar{R} := \frac{1}{P_\Gamma}\int_0^{P_\Gamma} R_\Gamma(t)\dd t$ and $\bar{C} := \frac{1}{P_\Gamma}\int_0^{P_\Gamma} C_\Gamma(t)\dd t$. Its exact transverse Floquet exponents to the immune axes $(T, I)$ are given in closed form by
+\begin{theorem}[Transverse Floquet stability of remission cycles]\label{thm:floquet}
+Fix arbitrary capacities $K, \KR \in \R_{>0}$, $k \in \N$, $\tau > 0$, $d_a \ge 0$, and let $\Gamma_\tau = (0,0,R_\Gamma(t), \mathbf{A}_\Gamma(t), C_\Gamma(t))^{\top} \subset \mzz$ be any strictly positive $P_\Gamma$-periodic solution of \eqref{eq:ode} (in particular, any cycle spawned locally along the supercritical Hopf branch $\tau > \tauH^-(k)$ of Theorem~\ref{thm:hopf}, or any large-amplitude remission cycle at larger delay). Write the cycle averages $\bar{R} := \frac{1}{P_\Gamma}\int_0^{P_\Gamma} R_\Gamma(t)\dd t$, $\bar{C} := \frac{1}{P_\Gamma}\int_0^{P_\Gamma} C_\Gamma(t)\dd t$, $\bar{s}_R := \frac{1}{P_\Gamma}\int_0^{P_\Gamma} s_R(0, R_\Gamma(t))\dd t$, and trough $C_{\min,\Gamma} := \min_{t\in[0,P_\Gamma]} C_\Gamma(t) > 0$. Then:
+\begin{enumerate}
+\item \emph{Exact closed-form transverse Floquet exponents.} The transverse Floquet multipliers normal to $\mzz$ along the immune axes $(T,I)$ are $\ee^{\Lambda_T(\Gamma_\tau) P_\Gamma}$ and $\ee^{\Lambda_I(\Gamma_\tau) P_\Gamma}$, with exact exponents
 \begin{equation}\label{eq:floquet}
-\Lambda_T(\Gamma_\tau) = \mu_t\left(1 - \frac{\bar{R}}{K}\right) - \frac{1}{P_\Gamma}\int_0^{P_\Gamma} \frac{\delta_C C_\Gamma(t)^{\ell}}{C_\Gamma(t)^{\ell}+\eps}\,\dd t, \qquad
-\Lambda_I(\Gamma_\tau) = \beta \bar{R} - \rho \bar{C} - d_i.
+\begin{aligned}
+\Lambda_T(\Gamma_\tau) &= \mu_t\left(1 - \frac{\bar{R}}{K}\right) - \frac{1}{P_\Gamma}\int_0^{P_\Gamma} \frac{\delta_C C_\Gamma(t)^{\ell}}{C_\Gamma(t)^{\ell}+\eps}\,\dd t, \\
+\Lambda_I(\Gamma_\tau) &= \beta \bar{R} - \rho \bar{C} - d_i
+= \left(\beta + \frac{\mu_r}{\KR}\right)\bar{R} - \mu_r\bar{s}_R + d_r - d_i.
+\end{aligned}
 \end{equation}
-Along every computed remission cycle on $\mzz$ (Table~\ref{tab:floquet}), $\Lambda_T < -0.126\ \perday < 0$ and $\Lambda_I < -0.294\ \perday < 0$, rendering $\Gamma_\tau$ transversely exponentially stable in full $(4+k)$D phase space.
+\item \emph{Symbolic transverse stability criteria.} Whenever
+\[
+\delta_C\frac{C_{\min,\Gamma}^{\ell}}{C_{\min,\Gamma}^{\ell}+\eps} > \mu_t\left(1 - \frac{\bar{R}}{K}\right)
+\qquad\text{and}\qquad
+\beta \bar{R} < d_i + \rho \bar{C},
+\]
+both transverse exponents are strictly negative ($\Lambda_T(\Gamma_\tau) < 0$ and $\Lambda_I(\Gamma_\tau) < 0$), rendering $\Gamma_\tau$ transversely exponentially attracting toward $\mzz$ in $(4+k)$D phase space. Combined with in-plane orbital asymptotic stability of $\Gamma_\tau$ within $\mzz$ (guaranteed locally above $\tauH^-(k)$ by $l_1(k) < 0$ in Theorem~\ref{thm:hopf}(4)), $\Gamma_\tau$ is orbitally exponentially stable and normally hyperbolic in full $\R_{\ge 0}^{4+k}$.
+\end{enumerate}
 \end{theorem}
 
 \begin{proof}
-Linearizing \eqref{eq:dT}--\eqref{eq:dI} along $\Gamma_\tau \subset \{T=I=0\}$ decouples $(T,I)$ completely into $\dot{\delta T} = \bigl[\mu_t(1 - R_\Gamma(t)/K) - \PhiCAR(0, C_\Gamma(t))\bigr]\delta T$ and $\dot{\delta I} = [\beta R_\Gamma(t) - \rho C_\Gamma(t) - d_i]\delta I$, because $\PhiI(0,0)=\PhiIT(0,0)=0$ leaves zero $I$-coupling in the variational system at $I=0$. Integrating scalar log-derivatives over one period $P_\Gamma$ yields exact Floquet exponents \eqref{eq:floquet}, whose negativity confirms full normal hyperbolicity of $\Gamma_\tau$.
+Because $\ell > 1$ and $\eps > 0$ (Theorem~\ref{thm:wellposed}(1)), $\PhiI(0,0) = \PhiIT(0,0) = 0$ with vanishing first partials at $(T,I)=(0,0)$, while $\partial_T(s T^{\ell})|_{T=0} = 0$ and $\partial_C(T\PhiCAR(T,C))|_{T=0} = 0$. Consequently, the $(4+k)\times(4+k)$ variational Jacobian along $\Gamma_\tau(t) \subset \{T=I=0\}$ takes the exact block lower-triangular form
+\[
+J(\Gamma_\tau(t)) =
+\begin{pmatrix}
+a_T(t) & 0 & \mathbf{0}^{\top} \\
+0 & a_I(t) & \mathbf{0}^{\top} \\
+\mathbf{b}_T(t) & \mathbf{b}_I(t) & J_{\mzz}(t)
+\end{pmatrix},
+\]
+where $a_T(t) := \mu_t(1 - R_\Gamma(t)/K) - \PhiCAR(0, C_\Gamma(t))$ and $a_I(t) := \beta R_\Gamma(t) - \rho C_\Gamma(t) - d_i$. Although $(\delta T, \delta I)$ feed downward into $(\delta R, \delta\mathbf{A}, \delta C)$ through $\mathbf{b}_T(t)$ and $\mathbf{b}_I(t)$, the fundamental matrix $\Psi(t)$ solving $\dot{\Psi} = J(\Gamma_\tau(t))\Psi$, $\Psi(0) = I_{4+k}$, inherits the same block lower-triangular structure; hence the eigenvalues of the monodromy matrix $M = \Psi(P_\Gamma)$ split into those of the in-plane monodromy block $M_{\mzz}$ together with the two upper-left diagonal entries $\exp\!\bigl(\int_0^{P_\Gamma} a_T(t)\dd t\bigr) = \ee^{\Lambda_T P_\Gamma}$ and $\exp\!\bigl(\int_0^{P_\Gamma} a_I(t)\dd t\bigr) = \ee^{\Lambda_I P_\Gamma}$, proving the first expressions in \eqref{eq:floquet}. For the second identity in $\Lambda_I$, dividing \eqref{eq:dR} by $R_\Gamma(t) > 0$ and integrating over one full period $P_\Gamma$ yields $0 = \frac{1}{P_\Gamma}\ln(R_\Gamma(P_\Gamma)/R_\Gamma(0)) = \mu_r\bar{s}_R - d_r - (\mu_r/\KR)\bar{R} - \rho\bar{C}$, so substituting $\rho\bar{C} = \mu_r\bar{s}_R - d_r - (\mu_r/\KR)\bar{R}$ into $\beta\bar{R} - \rho\bar{C} - d_i$ gives the equivalent $\bar{R}$-form identically. Finally, monotonicity of $C \mapsto C^{\ell}/(C^{\ell}+\eps)$ bounds $\Lambda_T(\Gamma_\tau) \le \mu_t(1 - \bar{R}/K) - \delta_C C_{\min,\Gamma}^{\ell}/(C_{\min,\Gamma}^{\ell}+\eps)$, establishing part~2; combining transverse contraction ($\Lambda_T, \Lambda_I < 0$) with in-plane orbital stability of $\Gamma_\tau$ inside $\mzz$ confirms full $(4+k)$D orbital exponential stability and normal hyperbolicity.
 \end{proof}
+
+Structurally and biologically, Theorem~\ref{thm:floquet} clarifies three properties of oscillating remission states:
+\begin{itemize}
+\item \emph{Exact scalar decoupling via block lower-triangular monodromy:} Because $\Gamma_\tau$ lies on $\{T=I=0\}$ and Theorem~\ref{thm:wellposed}(1) ($\ell > 1$, $\eps > 0$) zeroes every cross-partial in the $(T,I)$ variational rows, $\delta T$ and $\delta I$ satisfy independent $1$D linear equations whose cycle averages yield \eqref{eq:floquet} unconditionally for \emph{any} positive periodic orbit in $\mzz$---without invoking Hopf hypotheses in the proof (local orbit existence near $\tauH^-(k)$ follows from Theorem~\ref{thm:hopf}, whereas large-delay cycles are audited numerically).
+\item \emph{Relapse resistance through CAR T troughs and opposing $\bar{R}$ shifts:} Whenever $\delta_C > \mu_t$ and the cycle trough $C_{\min,\Gamma}$ remains well above $\eps^{1/\ell}$, cytolysis stays saturated near $\delta_C$ even at minimum effector density. Simultaneously, the exact $\dot{R}/R$ cycle-average identity shows that larger oscillations elevate $\bar{R}$, pulling $\Lambda_T$ \emph{more} negative via niche crowding $-\mu_t\bar{R}/K$ while nudging $\Lambda_I$ gently upward via $(\beta+\mu_r/\KR)\bar{R}$.
+\item \emph{Infinitesimal versus macroscopic endogenous perturbations:} As in Theorem~\ref{thm:equilibria}, $\Lambda_I = \beta\bar{R} - \rho\bar{C} - d_i$ is exact as $\delta I \to 0^+$ (where $\PhiIT(0,0) = 0$); for finite macroscopic seeds $\delta I \gg \eps^{1/\ell}$, endogenous self-renewal adds at most $+\mu_i$, so endogenous resurgence remains blocked whenever $\Lambda_I(\Gamma_\tau) + \mu_i < 0$.
+\end{itemize}
+
+Evaluated at the nominal parameter set of Table~\ref{tab:params} along every computed remission cycle on $\mzz$ (Table~\ref{tab:floquet}), $\Lambda_T \in [-0.1392,-0.1266]\ \perday < -0.126\ \perday$ and $\Lambda_I \in [-0.3103,-0.2941]\ \perday < -0.294\ \perday$ (with $\Lambda_I + \mu_i < -0.289\ \perday < 0$), confirming transverse exponential stability across both near-Hopf and large-amplitude remission orbits.
 
 Beyond the fold ($\KR < \KRfold$), delaying CAR T arrival similarly destabilizes the post-fold coexistence sink $\Ecoex$, transforming persistent tumour burden into large oscillations capable of crossing the post-fold separatrix $\Esad$:
 

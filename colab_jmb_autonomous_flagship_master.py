@@ -2677,30 +2677,91 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertLess(abs(amp_poinc - amp_pred) / amp_pred, 0.003)
 
     def test_09_transverse_floquet_stability_of_post_hopf_cycle(self):
-        """Theorem 7 & Table 8B: Large-amplitude limit cycle on M_00 has Lambda_T < -0.126 d^-1."""
-        tau, k, dt = 6.0, 3, 0.2
+        """Theorem 7 & Table 9: Exact Floquet exponents, R'/R identity, symbolic bound, and full (4+k)D check."""
+        tau, k, dt = 6.0, 3, 0.05
         r_t = k / tau
-        sat = (self.p["delta_C"] ** 2) / (self.p["delta_C"] ** 2 + self.p["alpha_r"])
+        R_cross = 295.6783
+        inv_KR = 0.0 if math.isinf(self.p["K_R"]) else (self.p["mu_r"] / self.p["K_R"])
+
+        def sR_fn(R_v):
+            pRT2 = phi_RT2(0.0, R_v, self.p)
+            return pRT2 / (pRT2 + self.p["alpha_r"])
+
+        def f_lc(tv, y):
+            R, A1, A2, A3, C = y
+            return [
+                self.p["mu_r"] * sR_fn(R) * R - inv_KR * R * R - self.p["rho"] * R * C - self.p["d_r"] * R,
+                self.p["rho"] * R * C - r_t * A1,
+                r_t * A1 - r_t * A2,
+                r_t * A2 - r_t * A3,
+                r_t * A3 - self.p["d_c"] * C - self.p["theta"] * C * C,
+            ]
+
         z = [310.0, 100.0, 100.0, 100.0, 520.0]
-        tail_C, tail_lamT = [], []
-        n_steps = int(750.0 / dt)
-        for s_i in range(n_steps):
-            def f_lc(tv, y):
-                R, A1, A2, A3, C = y
-                return [
-                    self.p["mu_r"] * sat * R - (self.p["mu_r"] / 25000.0) * R * R - self.p["rho"] * R * C - self.p["d_r"] * R,
-                    self.p["rho"] * R * C - r_t * A1,
-                    r_t * A1 - r_t * A2,
-                    r_t * A2 - r_t * A3,
-                    r_t * A3 - self.p["d_c"] * C - self.p["theta"] * C * C,
-                ]
+        for _ in range(int(650.0 / dt)):
             z = rk4_step(f_lc, z, dt)
-            if s_i > int(0.72 * n_steps):
-                R_v, C_v = z[0], z[4]
-                tail_C.append(C_v)
-                tail_lamT.append(self.p["mu_t"] * (1.0 - R_v / self.p["K"]) - phi_CAR(0.0, C_v, self.p))
-        self.assertGreater(max(tail_C) - min(tail_C), 1000.0)
-        self.assertLess(sum(tail_lamT) / len(tail_lamT), -0.126)
+
+        while True:
+            prev_R = z[0]
+            z = rk4_step(f_lc, z, dt)
+            if prev_R <= R_cross < z[0]:
+                break
+
+        z_start = list(z)
+        cyc_R, cyc_C, cyc_sR, cyc_pCAR = [], [], [], []
+        while True:
+            R_v, C_v = z[0], z[4]
+            cyc_R.append(R_v)
+            cyc_C.append(C_v)
+            cyc_sR.append(sR_fn(R_v))
+            cyc_pCAR.append(phi_CAR(0.0, C_v, self.p))
+            prev_R = R_v
+            z = rk4_step(f_lc, z, dt)
+            if len(cyc_R) > 100 and prev_R <= R_cross < z[0]:
+                cyc_R.append(z[0])
+                cyc_C.append(z[4])
+                cyc_sR.append(sR_fn(z[0]))
+                cyc_pCAR.append(phi_CAR(0.0, z[4], self.p))
+                break
+
+        n_cyc = len(cyc_R) - 1
+        P_gamma = n_cyc * dt
+
+        def trapz_avg(arr):
+            return (0.5 * (arr[0] + arr[-1]) + sum(arr[1:-1])) / n_cyc
+
+        R_bar = trapz_avg(cyc_R)
+        C_bar = trapz_avg(cyc_C)
+        sR_bar = trapz_avg(cyc_sR)
+        pCAR_bar = trapz_avg(cyc_pCAR)
+        C_min = min(cyc_C)
+
+        lamT = self.p["mu_t"] * (1.0 - R_bar / self.p["K"]) - pCAR_bar
+        lamI = self.p["beta"] * R_bar - self.p["rho"] * C_bar - self.p["d_i"]
+        lamI_R_id = (self.p["beta"] + inv_KR) * R_bar - self.p["mu_r"] * sR_bar + self.p["d_r"] - self.p["d_i"]
+        lamT_upper = self.p["mu_t"] * (1.0 - R_bar / self.p["K"]) - self.p["delta_C"] * (C_min ** self.p["l"]) / (C_min ** self.p["l"] + self.p["eps"])
+
+        self.assertGreater(max(cyc_C) - C_min, 1000.0)
+        self.assertLess(lamT, -0.126)
+        self.assertLess(lamI, -0.294)
+        self.assertLess(lamI + self.p["mu_i"], 0.0)
+        self.assertLessEqual(lamT, lamT_upper + 1e-12)
+        self.assertLess(lamT_upper, 0.0)
+        self.assertAlmostEqual(lamI, lamI_R_id, delta=2e-3)
+
+        dT0 = 1.0e-6
+        z_full_T = [dT0, 0.0] + list(z_start)
+        for _ in range(n_cyc):
+            z_full_T = rk4_step(lambda tv, st: rhs_erlang(tv, st, self.p, tau=tau, k=k), z_full_T, dt)
+        lamT_dyn = math.log(z_full_T[0] / dT0) / P_gamma
+        self.assertAlmostEqual(lamT_dyn, lamT, delta=2e-3)
+
+        dI0 = 1.0e-12
+        z_full_I = [0.0, dI0] + list(z_start)
+        for _ in range(n_cyc):
+            z_full_I = rk4_step(lambda tv, st: rhs_erlang(tv, st, self.p, tau=tau, k=k), z_full_I, dt)
+        lamI_dyn = math.log(z_full_I[1] / dI0) / P_gamma
+        self.assertAlmostEqual(lamI_dyn, lamI, delta=2e-3)
 
     def test_10_non_adiabatic_ghost_bottleneck_overshoot_bypass(self):
         """Computational Prop 1 & Table 7: tau = 4d induces early dip yet cuts t_clear by > 160 days, while k=4, tau=4 escapes."""

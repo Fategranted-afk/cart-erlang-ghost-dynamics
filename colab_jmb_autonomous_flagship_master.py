@@ -2402,6 +2402,42 @@ class TestJMBAutonomousManuscript(unittest.TestCase):
         self.assertIsNotNone(t_out)
         self.assertLess(abs((t_out - t_in) - (1.0 / chi_cm) * m_nom["T_W85"]) / (t_out - t_in), 2.5e-3)
 
+        # Symbolic checks for Prop 1 & Thm 5: C_min lower bound, det(J_RC) = -rho*R*C*psi_T', dg/dKR < 0, & off-curve dT/dt > 0
+        for T_chk in (0.0, Tf, self.p["K"]):
+            R0_c = (self.p["d_c"] + self.p["omega"] * T_chk) / self.p["rho"]
+            p0 = phi_RT2(T_chk, R0_c, self.p)
+            psi0 = self.p["mu_r"] * (p0 / (p0 + self.p["alpha_r"])) - self.p["d_r"] - (self.p["mu_r"] / 13000.0) * R0_c
+            cmin = psi0 / (self.p["rho"] + (self.p["mu_r"] * self.p["theta"]) / (13000.0 * self.p["rho"]))
+            self.assertGreater(cmin, 472.66)
+            Rqs_c, Cqs_c = solve_RC_given_T(T_chk, 13000.0, self.p)
+            self.assertGreaterEqual(Cqs_c, cmin - 1.0e-12)
+            if T_chk > 0.0:
+                self.assertGreater(Cqs_c, cmin)
+            h_p = 1.0e-6
+            def _psi(Cv):
+                Rv = (self.p["d_c"] + self.p["omega"] * T_chk + self.p["theta"] * Cv) / self.p["rho"]
+                pr = phi_RT2(T_chk, Rv, self.p)
+                return self.p["mu_r"] * (pr / (pr + self.p["alpha_r"])) - self.p["d_r"] - (self.p["mu_r"] / 13000.0) * Rv - self.p["rho"] * Cv
+            dpsi = (_psi(Cqs_c + h_p) - _psi(Cqs_c - h_p)) / (2.0 * h_p)
+            self.assertLess(dpsi, 0.0)
+            p13 = dict(self.p, K_R=13000.0)
+            j11 = (rhs_4d(0.0, [T_chk, 0.0, Rqs_c + h_p, Cqs_c], p13)[2] - rhs_4d(0.0, [T_chk, 0.0, Rqs_c - h_p, Cqs_c], p13)[2]) / (2.0 * h_p)
+            det_num = j11 * (-self.p["theta"] * Cqs_c) + (self.p["rho"] ** 2) * Rqs_c * Cqs_c
+            det_id = -self.p["rho"] * Rqs_c * Cqs_c * dpsi
+            self.assertLess(abs(det_num - det_id) / det_id, 1.0e-5)
+
+        R_a, C_a = solve_RC_given_T(Tf, 20000.0, self.p)
+        R_b, C_b = solve_RC_given_T(Tf, 20010.0, self.p)
+        g_a = rhs_4d(0.0, [Tf, 0.0, R_a, C_a], dict(self.p, K_R=20000.0))[0] / Tf
+        g_b = rhs_4d(0.0, [Tf, 0.0, R_b, C_b], dict(self.p, K_R=20010.0))[0] / Tf
+        self.assertLess(g_b - g_a, 0.0)
+
+        R_off, C_off = solve_RC_given_T(1500.0, 25000.0, self.p)
+        g_1500 = rhs_4d(0.0, [1500.0, 0.0, R_off, C_off], self.p)[0] / 1500.0
+        dT_off = rhs_4d(0.0, [1500.0, 0.0, 100.0, 20.0], self.p)[0]
+        self.assertLess(g_1500, 0.0)
+        self.assertGreater(dT_off, 0.0)
+
     def test_06_erlang_rfde_hopf_atlas_and_beretta_kuang_bubble(self):
         """Theorem 6(1)-(4) & Table 5: k=1 stability, k=2 bubble, and monotone variance stabilization."""
         atlas = compute_analytical_hopf_atlas(25000.0, self.p)
